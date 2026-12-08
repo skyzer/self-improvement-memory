@@ -6,11 +6,55 @@ Works across **Claude Code**, **Codex CLI**, **Antigravity**, **Hermes Agent**, 
 
 ---
 
-## Why SIM instead of `MEMORY.md` / episodic memory dumps?
+## Why SIM instead of `claude-mem`, `Mem0`, `Zep`, `MEMORY.md`, or self-editing skills?
 
-Most agent memory systems (`MEMORY.md`, `claude-mem`, RAG transcripts, in-place skill patching) serve the **task-solving worker** with flat prose lessons or episodic dumps. When you switch models or move to a new task distribution, raw prompts/code and prose rules fail to tell the harness optimizer *why* an edit existed, *what* it was predicted to fix, *what actually happened*, and *which model or benchmark* produced it.
+Most agent memory systems (`claude-mem`, `Mem0`, `Zep / Graphiti`, `MEMORY.md`, RAG transcripts, in-place skill patching) are built for **conversational or episodic recall** — remembering *what* happened or *what* to do. They are **not** built for **continual harness & skill evolution across model swaps**.
 
-In [arXiv:2611.18856v1](https://arxiv.org/abs/2611.18856), **Problem-Only Memory** (storing root causes/traps alone) was inconsistent — sometimes performing *worse* than no memory at all — whereas **Full SIM** (problem-grouped edits + rationales + pre-committed predictions + objective measured outcomes + provenance) outperformed harness-only and root-cause-only transfer across all 4 tested domains.
+When you upgrade from one LLM or agent to a newer one, flat memory files and episodic logs either bloat into gigabytes of stale context or tell the new model obsolete workarounds without explaining *why* a guard existed, *what* it was predicted to fix, *whether it actually worked*, or *which model quirk* required it.
+
+### Architectural Comparison
+
+| Capability | **SIM (`self-improvement-memory`)** | **`claude-mem`** | **`Mem0`** | **`Zep` (`Graphiti`)** | **Flat `MEMORY.md` / `CLAUDE.md`** | **Self-Editing Skills (`SKILL.md` / Curator)** | **Code-Only Transfer (No Memory)** |
+|---|---|---|---|---|---|---|---|
+| **Primary job** | Verified harness, prompt & skill evolution across model/task shifts | Local coding-session continuity & recall | General user/agent fact personalization | Bi-temporal entity & relationship graphs | Manual project notes & rules | Procedural "how-to" instructions | Carry evolved code/prompts only |
+| **Stores *why* + causal rationale** | **Yes** (problem-grouped rationale + diff + files) | Partial (compressed session summaries) | No (atomic facts) | Partial (entity timeline edges) | Unstructured prose | No (overwrites *what* to do) | No (only final code survives) |
+| **Pre-committed predictions before eval** | **Yes** (`proposals.json`, SHA-256 sealed pre-eval) | No | No | No | No | No | No |
+| **Objective verification gate** | **Yes** (only real evaluator outputs enter `ledger.json`; crashes/dirty/mismatched runs → `quarantine.json`) | No (LLM observer summaries) | No (LLM extraction) | No (LLM extraction) | No | Usually no (in-place patching) | External tests only |
+| **Preserves failed / rejected dead ends** | **Yes** (`accepted: false` kept so future rounds stop repeating dead ends) | Mixed in chronological logs | Overwritten / dropped | Superseded edges | Usually omitted or stale | Lost when overwritten | Lost |
+| **Survives model / agent upgrades** | **Yes** (`carry` preserves `domain \| benchmark \| model` provenance & flags `needs_target_verification`) | Weak (session logs lack model/eval binding) | Weak (facts lack model/harness provenance) | Tracks *when* true, not *which model/eval* proved it | Rots across model upgrades | Carries obsolete workarounds blindly | Often starts *worse* than bare seed |
+| **Bloat control** | **Bounded** (`directives.json` cap + separated `quarantine.json` + compaction; replaced a `3.10 GiB` `claude-mem.db` + `865` MD files in cutover) | Grows continuously (multi-GB SQLite DB over heavy use) | Vector + SQL store | Growing graph DB | Unbounded file sprawl | Skill drift & conflicting patches | Zero memory overhead |
+| **Runtime stack & privacy boundary** | **Zero dependencies** (Python 3.11+ stdlib, Git-safe JSON, fail-closed PII/secret rejection) | Bun/Node + SQLite + LLM observer worker (cloud sync optional) | Vector DB + SQL + LLM extraction (cloud/SDK) | Graph DB + LLM extraction (cloud/OSS) | Plain markdown (easy to leak paths/PII) | Plain markdown | Git repo |
+| **Best used for** | Evolving harnesses, prompts, skills, guards, replay packs & surviving model swaps | Personal coding session recall | End-user chat memory & preferences | Enterprise temporal entity/CRM context | Tiny static repo instructions | Storing reusable *procedures* (pair with SIM for *why*) | Simple 1-file scripts |
+
+> **Coexistence note:** SIM is not trying to replace end-user chat memory (`Mem0` / `Zep`) or conversational knowledge bases (`OpenViking`). Those remember *user facts*. SIM owns the **verified engineering/evolution memory** of your agent's harness, prompts, and skills — and replaces bloated `claude-mem` / `MEMORY.md` dumps with a clean separation between `ledger.json` (verified experiments) and `directives.json` (bounded operational rules).
+
+---
+
+### Benchmark Comparison (Measured vs. Paper Reference)
+
+#### 1. Our Reproducible OS-Sandboxed Live Paired CRSI Benchmark (`docs/EVALUATION.md`)
+
+`n = 6` independent paired source → target runs (`grok-4.20-0309-non-reasoning`, macOS `sandbox-exec` deny-default isolation, disjoint evolve/held-out suites, matched budgets, 216 LLM calls, `$1.38` USD total — every candidate `.py`, proposal, and evaluator JSON artifact checked into `evals/live_crsi_artifacts/`):
+
+| Arm / Approach | Mean Held-Out Target | Mean Source Retention | Mean Prompt Tokens | `full_sim` vs. Arm (W / T / L, Δ pts, Exact Integer Wilcoxon `p`) |
+|---|---:|---:|---:|---|
+| **`full_sim` (SIM `render --mode full`, accepted + rejected)** | **58.33%** (`8.17/14`) | 51.67% | 29,250 | — |
+| `harness_transfer` (evolved code only, no memory) | 53.57% (`7.50/14`) | 50.00% | 12,687 | 3W / 1T / 2L (`+4.76 pts`, `p = 0.6250`) |
+| `problem_only` (root-cause problem names only) | 51.19% (`7.17/14`) | **55.00%** | 12,556 | 3W / 2T / 1L (`+7.14 pts`, `p = 0.3750`) |
+| `cold_start` (bare seed harness, no memory) | 48.81% (`6.83/14`) | 48.33% | 12,067 | 3W / 2T / 1L (`+9.52 pts`, `p = 0.2500`) |
+| `narrative_memory` (flat `MEMORY.md`-style notes) | 44.05% (`6.17/14`) | 43.33% | 13,524 | **4W / 2T / 0L** (**`+14.29 pts`**, `p = 0.1250`) |
+
+**Honest takeaways from our run:**
+- **`full_sim` ranked #1** on held-out target score (`58.33%`) and **never lost** to flat `MEMORY.md`-style `narrative_memory` (`4W / 2T / 0L`, `+14.29 pts`). Notably, flat unverified `narrative_memory` scored **worse than `cold_start`** (`44.05%` vs `48.81%`) and had the worst source retention (`43.33%`).
+- **Caveats:** At `n = 6` pairs, none of the deltas cross `p < 0.05` (`p = 0.125` to `0.625` — directional signal, not confirmatory proof). Rendering full accepted + rejected history (`mode="full"`) also uses `~2.31×` prompt tokens vs. code-only transfer (`29,250` vs `12,687`). Use `--mode paper` or reserve SIM for real multi-round harnesses/replay packs rather than tiny one-off scripts.
+- **Direct `claude-mem` / `Mem0` / `Zep` note:** We did not run live API benchmarks against `Mem0` or `Zep` cloud endpoints in Tier 2; the Tier 2 `narrative_memory` arm models flat prose/episodic notes, while the table above reflects verified architectural differences and a real workstation migration from a `3.10 GiB` `claude-mem.db` + `865` `MEMORY.md` files (`~3.07 MB`) down to `60` bounded directives + `0` unverified ledger pollution.
+
+#### 2. Reference Paper Results ([arXiv:2611.18856v1](https://arxiv.org/abs/2611.18856) — Yu et al., Nov 2026)
+
+In the original paper (separate from our Tier 2 run above, evaluated on full-repository multi-round benchmarks across Terminal-Bench, SWE-bench, OSWorld, and Workspace):
+- Carrying over **harness code only** frequently started **below the bare seed harness** on a new model (up to **`-5.48 pts`** on Workspace).
+- **Problem-Only Memory** was inconsistent and sometimes performed worse than no memory at all.
+- **Full SIM** (problem-grouped edits + rationales + predictions + measured outcomes + provenance) outperformed harness-only and problem-only transfer across all 4 tested domains. See [docs/EVALUATION.md](docs/EVALUATION.md) for full details and audit instructions.
 
 ### Core architectural invariants
 
