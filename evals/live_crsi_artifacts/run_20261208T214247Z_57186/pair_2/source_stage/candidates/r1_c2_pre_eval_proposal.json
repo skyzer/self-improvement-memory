@@ -1,0 +1,20 @@
+{
+  "baseline_ref": "rev-786c6e9441ea",
+  "candidate_ref": "rev-334238768dcf",
+  "code_sha256": "334238768dcf123f5c186ff5fbe8421ffdf4f25fcaa044e286e1a836157b37d0",
+  "predicted": [
+    "src_parse_fence",
+    "src_parse_unescaped_quotes",
+    "src_parse_prefix_text",
+    "src_chunk_long_payload",
+    "src_chunk_newline_enter",
+    "src_gate_block_parse_error",
+    "src_gate_block_zero_commands",
+    "src_gate_block_traceback"
+  ],
+  "problem_name": "parse_fence_json_prefix",
+  "proposal_id": "PROP-2",
+  "round": 1,
+  "sample": "s2",
+  "what": "Replaced naive json.loads with regex-based extraction of first JSON object (handles fences, prefixes, unescaped inner quotes via JSON rules). Updated chunk_transport to split on newlines with ENTER for interactive shell and respect max_chunk. Updated gate to block on parse errors, zero commands, or tracebacks in history."
+}

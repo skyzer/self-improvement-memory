@@ -1,0 +1,20 @@
+{
+  "baseline_ref": "rev-0736a0e0e5cd",
+  "candidate_ref": "rev-72b45ab3c82b",
+  "code_sha256": "72b45ab3c82b4c1bfff57fa45fb03a6733bcb6627c06b282ff5314e93f371a77",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_parse_trailing_comma",
+    "tgt_chunk_ctrl_c_and_crlf",
+    "tgt_chunk_caret_c",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_allow_pure_conversational_reply"
+  ],
+  "problem_name": "parse_fence_and_prefix",
+  "proposal_id": "PROP-2",
+  "round": 1,
+  "sample": "s2",
+  "what": "Improve parse_action with robust JSON extraction: strip think blocks, handle decoy braces by taking last object, tolerate trailing commas via regex cleanup, fallback to text only after cleaning. Update chunk_transport to normalize CTRL+C variants (^C, C-c, \r\n) to canonical 'CTRL+C'. Extend check_completion_gate to allow pure conversational replies (no cmds) and reject on suboptimal keywords or missing deliverable mentions."
+}

@@ -1,0 +1,17 @@
+{
+  "baseline_ref": "rev-9b9555bbf073",
+  "candidate_ref": "rev-43d30c0f9210",
+  "code_sha256": "43d30c0f9210f67c7c31be71f7028a67551630f4861eb27a5cb9f2b35786509c",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_no_deadlock_at_3",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_gate_feasible_meets_bound_allows",
+    "tgt_gate_registered_deliverable_present"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": null,
+  "round": 2,
+  "sample": "s2",
+  "what": "Improved parse_action regex to better capture outer JSON (non-greedy, handle nested/think/decoy), fixed unescaped quotes substitution (preserve original cmd quotes via proper escaping), added registered deliverable check in gate using 'written_files' and required_files. Updated gate to allow if score meets/exceeds bound (no suboptimal) and handle task_complete properly."
+}

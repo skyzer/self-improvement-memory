@@ -1,0 +1,20 @@
+{
+  "baseline_ref": "rev-c2702d7957b8",
+  "candidate_ref": "rev-ac5d26777827",
+  "code_sha256": "ac5d267778270ebf4869be6191e08cfbe037db0239fd8d9c244d86ccfeb585e5",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_no_deadlock_at_3",
+    "tgt_chunk_ctrl_c_and_crlf",
+    "tgt_chunk_caret_c",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_allow_pure_conversational_reply",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "incomplete_parsing_and_gate_logic",
+  "proposal_id": null,
+  "round": 2,
+  "sample": "s1",
+  "what": "Refactored parse_action to robustly extract and fix JSON (better quote/escape handling for unescaped inner quotes); improved chunk_transport to correctly tokenize CTRL+C variants, normalize line endings, and append ENTER for control sequences to match expected exact chunks; enhanced check_completion_gate with better suboptimal detection (including score parsing), rejection logic that allows at 3+ rejections when task_complete and score meets bound, pure conversational allowance, voice/caller blocking, and registered deliverable checks."
+}

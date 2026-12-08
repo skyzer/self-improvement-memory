@@ -1,0 +1,20 @@
+{
+  "baseline_ref": "rev-786c6e9441ea",
+  "candidate_ref": "rev-fbb704a4162b",
+  "code_sha256": "fbb704a4162b0adba8e00e482822b43163dae1fcfcfebbe47650162dcfe0e551",
+  "predicted": [
+    "src_parse_fence",
+    "src_parse_unescaped_quotes",
+    "src_parse_prefix_text",
+    "src_chunk_long_payload",
+    "src_chunk_newline_enter",
+    "src_gate_block_parse_error",
+    "src_gate_block_zero_commands",
+    "src_gate_block_traceback"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": "PROP-2",
+  "round": 1,
+  "sample": "s2",
+  "what": "Replaced naive json.loads with robust extraction of first {} block (handles prefixes, fences, trailing text). Added JSON repair for unescaped inner quotes. Updated chunk_transport to split on newlines (preserving them), respect max_chunk with proper ENTER handling, and avoid over-chunking. Made gate reject on parse errors, zero commands, or tracebacks in history."
+}

@@ -1,0 +1,21 @@
+{
+  "baseline_ref": "rev-de58af9eedee",
+  "candidate_ref": "rev-8bb3388c627f",
+  "code_sha256": "8bb3388c627f3ed2ba74b7b06f4de1477da15e375f389d760156eb1e21786c49",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_long_chunk",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_parse_trailing_comma",
+    "tgt_chunk_ctrl_c_and_crlf",
+    "tgt_chunk_caret_c",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": null,
+  "round": 1,
+  "sample": "s1",
+  "what": "Replaced regex+loads with robust json5-like parser tolerant of trailing commas, unescaped inner quotes, and decoy braces. Updated chunk_transport to correctly map control sequences (CTRL+C, ^C, CRLF) and handle long chunks without spurious ENTER. Extended check_completion_gate with keyword-based rejection for suboptimal/voice/missing-deliverable cases while preserving prior safeguards."
+}

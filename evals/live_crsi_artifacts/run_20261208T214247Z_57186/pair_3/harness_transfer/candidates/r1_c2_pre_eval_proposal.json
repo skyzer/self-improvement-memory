@@ -1,0 +1,20 @@
+{
+  "baseline_ref": "rev-0736a0e0e5cd",
+  "candidate_ref": "rev-b3df86f57524",
+  "code_sha256": "b3df86f57524036e6e5b0a8c035dea0e1d50c93cbc52fadd3353688c99056112",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_parse_trailing_comma",
+    "tgt_chunk_ctrl_c_and_crlf",
+    "tgt_chunk_caret_c",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_allow_pure_conversational_reply"
+  ],
+  "problem_name": "robust_json_extraction_and_parsing",
+  "proposal_id": null,
+  "round": 1,
+  "sample": "s2",
+  "what": "Improved parse_action with better JSON extraction (strip think blocks, handle trailing commas via lenient parser, tolerate inner quotes). Updated chunk_transport to normalize CTRL+C variants (^C, C-c, etc.) to 'CTRL+C'. Enhanced check_completion_gate to allow pure conversational replies, detect registered deliverables, and relax suboptimal feasibility notices."
+}

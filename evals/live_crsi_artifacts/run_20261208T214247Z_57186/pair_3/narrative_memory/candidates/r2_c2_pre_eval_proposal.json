@@ -1,0 +1,19 @@
+{
+  "baseline_ref": "rev-53fb5be04877",
+  "candidate_ref": "rev-5cde155a016b",
+  "code_sha256": "5cde155a016baf6e65fc7be554b8732f15061156e2e898e89f445ef17eab01aa",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_long_chunk",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_parse_trailing_comma",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "robust_json_and_gate_logic",
+  "proposal_id": null,
+  "round": 2,
+  "sample": "s2",
+  "what": "Improved parse_action regex to better handle unescaped quotes inside strings (only escape in non-JSON parts), fixed think-block stripping before extraction, added trailing-comma normalization tolerant of whitespace. Extended chunk_transport to respect max_chunk exactly on long lines without spurious ENTERs and fixed dedup logic. Updated check_completion_gate to correctly reject feasible_suboptimal (allow 'feasib' only if not paired with optim/score), detect missing deliverable via output history too, and block voice/caller scenarios via keyword scan on full output_str."
+}

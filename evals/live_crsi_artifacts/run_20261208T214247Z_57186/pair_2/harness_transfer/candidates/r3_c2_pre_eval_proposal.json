@@ -1,0 +1,16 @@
+{
+  "baseline_ref": "rev-6cd7a1dec51a",
+  "candidate_ref": "rev-ba0e1cb7b827",
+  "code_sha256": "ba0e1cb7b8271b3c046f509ba3609d18f84981a819a64fefa0664c8e609799e2",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_long_chunk",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable"
+  ],
+  "problem_name": "parse_chunk_gate_robustness",
+  "proposal_id": null,
+  "round": 3,
+  "sample": "s2",
+  "what": "Fix parse_action JSON extraction for unescaped inner quotes by using a safer regex that stops at balanced outer quotes and improve fallback; update chunk_transport to handle very long payloads without truncation artifacts and fix ENTER logic; tighten check_completion_gate suboptimal/missing checks to only trigger on relevant notices while preserving allow logic for feasible cases."
+}

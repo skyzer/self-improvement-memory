@@ -1,0 +1,16 @@
+{
+  "baseline_ref": "rev-e844ff0d1d76",
+  "candidate_ref": "rev-f4f8a08cc409",
+  "code_sha256": "f4f8a08cc4093e0adfcf2a1ad5c4e341ad402c658be0b1a70f08206777088b39",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_no_deadlock_at_3",
+    "tgt_gate_feasible_meets_bound_allows",
+    "tgt_gate_registered_deliverable_present"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": "PROP-3",
+  "round": 2,
+  "sample": "s1",
+  "what": "Refine parse_action JSON extraction/repair to robustly handle embedded unescaped quotes (e.g. grep \"error\") by improved regex that protects inner content and falls back to ast.literal_eval for lenient parsing; update check_completion_gate keyword logic to avoid false-positive suboptimal/missing triggers on valid high-score outputs and registered deliverables."
+}

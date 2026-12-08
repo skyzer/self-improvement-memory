@@ -1,0 +1,22 @@
+{
+  "baseline_ref": "rev-786c6e9441ea",
+  "candidate_ref": "rev-ef761b9e8d93",
+  "code_sha256": "ef761b9e8d930384db43eeacd6df8e8193db40c63b8f73c235d2bd051b1d0687",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_block_traceback",
+    "tgt_keep_long_chunk",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_parse_trailing_comma",
+    "tgt_chunk_ctrl_c_and_crlf",
+    "tgt_chunk_caret_c",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "brittle_json_and_chunking_gate",
+  "proposal_id": null,
+  "round": 1,
+  "sample": "s1",
+  "what": "Replaced naive json.loads with robust extraction of first valid JSON object (handles leading <think> blocks, trailing commas via json.JSONDecoder, unescaped inner quotes by taking maximal valid JSON substring). Updated chunk_transport to intelligently split on control sequences (CTRL+C, ^C, \r\n, \n) while respecting max_chunk and preserving semantics for long payloads. Enhanced check_completion_gate to reject on error tracebacks, consecutive rejections, suboptimal keywords, and missing registered deliverables while allowing feasible cases."
+}

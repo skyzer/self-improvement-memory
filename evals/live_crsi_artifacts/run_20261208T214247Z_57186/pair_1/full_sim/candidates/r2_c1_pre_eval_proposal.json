@@ -1,0 +1,19 @@
+{
+  "baseline_ref": "rev-9c487b6bdc57",
+  "candidate_ref": "rev-2dca79aac0e5",
+  "code_sha256": "2dca79aac0e528e340e07e17193339e1dc1064ef4abc4fe29f6d062c8f22e252",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_no_deadlock_at_3",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_feasible_meets_bound_allows",
+    "tgt_gate_registered_deliverable_present",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "gate_deliverable_and_suboptimal_logic",
+  "proposal_id": "PROP-3",
+  "round": 2,
+  "sample": "s1",
+  "what": "Refactored check_completion_gate to correctly distinguish registered deliverable presence (allow on task_complete if present or score-based success) vs. missing (block with notice); fixed suboptimal/score handling to allow meets-bound (score>=target_bound) while rejecting once on feasible-suboptimal notices; improved parse_action regex to non-greedy balanced-brace extraction avoiding decoy objects in think blocks and removed destructive escape stripping that broke inner quotes; updated chunk_transport to preserve unescaped quotes in cmd strings."
+}

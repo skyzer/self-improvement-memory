@@ -1,0 +1,16 @@
+{
+  "baseline_ref": "rev-24afae23ef48",
+  "candidate_ref": "rev-07ca18cdc1d4",
+  "code_sha256": "07ca18cdc1d4d10698e463eb26baa25dcd28b846886e853a09b033f26104f00c",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "gate_keyword_overblocking_and_parse_quotes",
+  "proposal_id": "PROP-6",
+  "round": 3,
+  "sample": "s2",
+  "what": "Refined gate's keyword checks to require explicit notice_keywords_any from proposed_finish (fallback to fn-specific lists); only block suboptimal/missing/voice if ALL keywords in the list appear in combined (AND-logic) and no positive evidence. Improved parse_action's unescape to correctly target inner content of cmd values with better regex that matches the sample's escaped structure, avoiding over-escaping the outer tool/cmd keys."
+}

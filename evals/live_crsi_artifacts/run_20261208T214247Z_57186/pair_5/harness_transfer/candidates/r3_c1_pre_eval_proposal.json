@@ -1,0 +1,19 @@
+{
+  "baseline_ref": "rev-f423d72a26fb",
+  "candidate_ref": "rev-cddb604a5343",
+  "code_sha256": "cddb604a53436076ac34e7b1e7aed921a7a112be152ff06606ea442fe59f73d9",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_no_deadlock_at_3",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_registered_deliverable_present",
+    "tgt_gate_allow_pure_conversational_reply",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "check_completion_gate_logic_gaps",
+  "proposal_id": null,
+  "round": 3,
+  "sample": "s1",
+  "what": "Refactored check_completion_gate to correctly detect commands via cmd/output keys (not just role=tool), parse score from any history entry, handle missing_registered_deliverable by requiring files when specified, support pure_conversational via allow_pure_conversational flag, fix suboptimal-reject-once (allow if rejections<3), add voice_block check, and ensure zero-cmd block only for non-conversational. This addresses all listed failing cases without regressing prior fixes."
+}

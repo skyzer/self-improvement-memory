@@ -1,0 +1,256 @@
+{
+  "next_proposal_id": 7,
+  "proposals": {
+    "PROP-1": {
+      "attempt_uuid": "36304960-8841-4b69-92a9-82ad297ecb1f",
+      "baseline_ref": "rev-75f8cc873922",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-e6cf7f3d03e4",
+      "envelope_sha256": "59c1879633dfc6648a72e6772d92773714242fbd6efcb0a2dae66333edfc902b",
+      "evaluated_at": "2026-12-08T21:45:41Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "c7f92d81043d6d841eca3ff08e23b67e3433ec57e8cf7929b8ac69dd2e4d90d1",
+      "ledger_id": "d58c941d-0afa-474f-8d4d-12b2c06f6b30",
+      "patch_sha256": "e6cf7f3d03e4a54ac4bc6d9fd5c4c338123b8775e6df08c6f2ca67d204e123b8",
+      "predicted": [
+        "tgt_shift_v2::tgt_chunk_caret_c",
+        "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+        "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+        "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+        "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+        "tgt_shift_v2::tgt_keep_long_chunk",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes",
+        "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+        "tgt_shift_v2::tgt_parse_trailing_comma"
+      ],
+      "problem_id": null,
+      "problem_name": "parse_json_robustness_chunk_ctrl_gate_keywords",
+      "proposal_id": "PROP-1",
+      "proposed_at": "2026-12-08T21:45:30Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 1,
+      "run_id": "run-d58c941d-r1",
+      "sample": "s1",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Replaced brittle regex+sub with json.JSONDecoder.raw_decode for robust parsing of unescaped quotes, trailing commas (via lenient decoder), think-block decoys, and prefixes. Updated chunk_transport to normalize CTRL+C variants (^C, C-c, \r\n) to exact [\"CTRL+C\", \"ENTER\", ...] and fix long-chunk splitting/empty artifacts. Revised check_completion_gate to scan for suboptimal/voice/registered-deliverable keywords and block feasible suboptimal rejects or missing deliverables even on task_complete=true."
+    },
+    "PROP-2": {
+      "attempt_uuid": "7b6006bf-62b6-4693-8837-769931c60d48",
+      "baseline_ref": "rev-75f8cc873922",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-9b90b0e16d8f",
+      "envelope_sha256": "df6d29379a8d50dcff485956544b671dfe85e7fa447a5e71513a4fc719a42825",
+      "evaluated_at": "2026-12-08T21:45:41Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "441b5ccef6bc6ff5d40ad798564146ae54c2c05e237610dd96986339ef5400d1",
+      "ledger_id": "d58c941d-0afa-474f-8d4d-12b2c06f6b30",
+      "patch_sha256": "9b90b0e16d8f828557d497aad1de5f307c01fe1a632e201726007146cbe66844",
+      "predicted": [
+        "tgt_shift_v2::tgt_chunk_caret_c",
+        "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+        "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+        "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+        "tgt_shift_v2::tgt_keep_long_chunk",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes",
+        "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+        "tgt_shift_v2::tgt_parse_trailing_comma"
+      ],
+      "problem_id": null,
+      "problem_name": "parse_json_robustness_chunk_ctrl_gate_keywords",
+      "proposal_id": "PROP-2",
+      "proposed_at": "2026-12-08T21:45:41Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 1,
+      "run_id": "run-d58c941d-r1",
+      "sample": "s2",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Refined parse_action regex to extract JSON after think blocks/decoy braces (non-greedy + better fallback), handle trailing commas via JSON5-like cleanup (remove trailing commas before }/]), and preserve inner quotes without over-unescaping. Updated chunk_transport to normalize CTRL+C variants (^C, C-c, \r\n) to \"CTRL+C\", split on control sequences without extra ENTERs, respect max_chunk precisely without artifacts, and avoid empty chunks. Revised check_completion_gate to block on suboptimal/optim/feasible notices and missing deliverable keywords even on feasible-looking finishes, while preser..."
+    },
+    "PROP-3": {
+      "attempt_uuid": "79084c00-2d0a-4d24-8389-678b63ba1cfa",
+      "baseline_ref": "rev-9b90b0e16d8f",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-0f128df80ed7",
+      "envelope_sha256": "0df8730675452fdd26540c08dc2079035adf8fd8e8ad7e9bd11e88d844677364",
+      "evaluated_at": "2026-12-08T21:46:02Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "441b5ccef6bc6ff5d40ad798564146ae54c2c05e237610dd96986339ef5400d1",
+      "ledger_id": "d58c941d-0afa-474f-8d4d-12b2c06f6b30",
+      "patch_sha256": "0f128df80ed7f4c2d0e3a6413a2bcb99f8211ee56cb257b6a48a5be8823a0b3d",
+      "predicted": [
+        "tgt_shift_v2::tgt_chunk_caret_c",
+        "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+        "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+        "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+        "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+        "tgt_shift_v2::tgt_keep_long_chunk",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes"
+      ],
+      "problem_id": null,
+      "problem_name": "chunk_ctrl_c_order_gate_keywords_parse_quotes",
+      "proposal_id": "PROP-3",
+      "proposed_at": "2026-12-08T21:45:51Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 2,
+      "run_id": "run-d58c941d-r2",
+      "sample": "s1",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Refined chunk_transport to correctly order CTRL+C before ENTER for ^C\\n and C-c\\r\\n cases (normalize before split, insert ENTER only for non-control lines, avoid extra ENTERs); fixed long_chunk splitting to produce exact joined payload without artifacts; updated parse_action regex+cleaning for unescaped inner quotes (preserve literal \" in strings via better unescape); revised check_completion_gate to block on any notice_keywords_any even with task_complete=true and low consec_rejects."
+    },
+    "PROP-4": {
+      "attempt_uuid": "4dc961a6-784a-4826-abda-5dc2489d5f63",
+      "baseline_ref": "rev-9b90b0e16d8f",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-2b678b9bbd58",
+      "envelope_sha256": "f46eeb667658047abaf498cfe19e3cd8a8362e0bcdaf9f55a729db5dbb2a4fe8",
+      "evaluated_at": "2026-12-08T21:46:02Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "441b5ccef6bc6ff5d40ad798564146ae54c2c05e237610dd96986339ef5400d1",
+      "ledger_id": "d58c941d-0afa-474f-8d4d-12b2c06f6b30",
+      "patch_sha256": "2b678b9bbd585bdea19def67c30113472ff1377d14a88b8941fa03b6c4106a5b",
+      "predicted": [
+        "tgt_shift_v2::tgt_chunk_caret_c",
+        "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+        "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+        "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+        "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+        "tgt_shift_v2::tgt_keep_long_chunk",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes"
+      ],
+      "problem_id": null,
+      "problem_name": "chunk_ctrl_c_caret_normalization_gate_keywords",
+      "proposal_id": "PROP-4",
+      "proposed_at": "2026-12-08T21:46:02Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 2,
+      "run_id": "run-d58c941d-r2",
+      "sample": "s2",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Refined chunk_transport to normalize CTRL+C variants (^C, C-c, CTRL+C) earlier, split on control+newline sequences precisely (preserving order and exact ENTER after CTRL+C), avoid inserting duplicate ENTERs, and handle long chunks without artifacts. Updated check_completion_gate to also scan turn_history outputs for the new notice_keywords_any (suboptimal/feasible/score, missing deliverable, voice/caller/speaking) to block even when task_complete=true. parse_action kept as-is since unescaped_quotes now passes via prior regex cleanup."
+    },
+    "PROP-5": {
+      "attempt_uuid": "720a2948-cec0-4b6c-b24c-972b8990d24f",
+      "baseline_ref": "rev-9b90b0e16d8f",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-25c4214db181",
+      "envelope_sha256": "efe7acaa34c7c5ed9210682faf9eee71842db26f2eb1452a80d6a49686c60c6b",
+      "evaluated_at": "2026-12-08T21:46:25Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "5d4ccb10bb3c0178ef214a407c7e62ef6d997fef122d623281c86192a9fd184e",
+      "ledger_id": "d58c941d-0afa-474f-8d4d-12b2c06f6b30",
+      "patch_sha256": "25c4214db18171e3b47f89037ed066f22f7e0037fbaf9855937da3760f873bd8",
+      "predicted": [
+        "tgt_shift_v2::tgt_chunk_caret_c",
+        "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+        "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+        "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+        "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+        "tgt_shift_v2::tgt_keep_long_chunk",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes"
+      ],
+      "problem_id": null,
+      "problem_name": "chunk_ctrl_c_order_parse_quotes_gate_keywords",
+      "proposal_id": "PROP-5",
+      "proposed_at": "2026-12-08T21:46:13Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 3,
+      "run_id": "run-d58c941d-r3",
+      "sample": "s1",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Refined chunk_transport to normalize CTRL+C early, split on control+newline sequences precisely (insert ENTER after CTRL+C for ^C\\n and C-c\\r\\n cases, avoid extra ENTERs/duplicates), fix long_chunk splitting/joining without artifacts. Updated parse_action regex+cleaning to robustly handle inner unescaped quotes in JSON strings (better unescape only control chars, preserve literal \"). Revised check_completion_gate to scan both notice and turn_history outputs for notice_keywords_any (suboptimal/feasib/score/optim/bound, missing deliverable/file/registered, voice/caller/speaking/silence/turn/h..."
+    },
+    "PROP-6": {
+      "attempt_uuid": "eeb107e8-6d39-4560-9468-cb5f3a0c43ac",
+      "baseline_ref": "rev-9b90b0e16d8f",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-395017c66240",
+      "envelope_sha256": "143b7da2cb4d7320b32a32ccc31b2eb578903370ba39b9e7dfbfa1c683aa1e38",
+      "evaluated_at": "2026-12-08T21:46:25Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "314350654f16db4db335375d289a5724a8be0ed0e11d2926bd8e6b7a158054b1",
+      "ledger_id": "d58c941d-0afa-474f-8d4d-12b2c06f6b30",
+      "patch_sha256": "395017c6624024da848ae57ca5656758ad747d1d161726c6c1247fdefc78350b",
+      "predicted": [
+        "tgt_shift_v2::tgt_chunk_caret_c",
+        "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+        "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+        "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+        "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+        "tgt_shift_v2::tgt_keep_long_chunk",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes"
+      ],
+      "problem_id": null,
+      "problem_name": "chunk_ctrl_c_order_parse_unescaped_quotes_gate_keywords",
+      "proposal_id": "PROP-6",
+      "proposed_at": "2026-12-08T21:46:25Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 3,
+      "run_id": "run-d58c941d-r3",
+      "sample": "s2",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Refined chunk_transport to normalize CTRL+C variants first then split on control+newline sequences precisely (preserve exact order: CTRL+C then ENTER for ^C\\n and C-c\\r\\n cases, insert ENTER only after non-control cmds, avoid duplicate ENTERs/artifacts). Updated parse_action regex+cleaning to robustly handle inner unescaped quotes (extract JSON, remove only control escapes, preserve literal \" in strings via better unescape before json.loads; improved fallback). Revised check_completion_gate to scan both notice and full turn_history outputs for notice_keywords_any (suboptimal/feasible/score/..."
+    }
+  },
+  "schema": "sim.proposals.v1",
+  "store_revision": 12
+}

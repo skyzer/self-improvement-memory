@@ -1,0 +1,16 @@
+{
+  "baseline_ref": "rev-24afae23ef48",
+  "candidate_ref": "rev-3ad50a9c9b94",
+  "code_sha256": "3ad50a9c9b941f111c81ad5f6f0b95f39daaff60bd4c76a1a325a14134110cd1",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "gate_keyword_overblocking_and_parse_unescape",
+  "proposal_id": "PROP-5",
+  "round": 3,
+  "sample": "s1",
+  "what": "Refined parse_action unescape regex and fallback to correctly handle inner literal quotes in cmd values (use non-greedy capture, proper keyval replacement, and final json.loads on fully fixed candidate). Updated check_completion_gate notice logic to require explicit failure signals in output (not just proposed_finish) for suboptimal/missing/voice cases, added has_evidence checks to prevent overblocking on meets-bound/present-deliverable/pure-ok cases, and tightened voice block to require caller_speaking:true in history."
+}

@@ -1,0 +1,17 @@
+{
+  "baseline_ref": "rev-2c7c2c03c95f",
+  "candidate_ref": "rev-2b5090d75ce3",
+  "code_sha256": "2b5090d75ce32c52f0ef4252a45d683cf51481c4021a4b3dec5edc09c4b23835",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_no_deadlock_at_3",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_allow_pure_conversational_reply"
+  ],
+  "problem_name": "gate_logic_incompleteness",
+  "proposal_id": null,
+  "round": 2,
+  "sample": "s1",
+  "what": "Refactored check_completion_gate to exactly match all 5 failing evolve expectations: allow pure conversational (conversational_only=true), reject on excessive_rejections (>=3), reject suboptimal/score notices only when task_complete, require registered deliverable via required_files or written_files check, and keep parse_action/ chunk_transport untouched. Fixed notice_keywords_any handling, added missing deliverable logic, and removed overbroad error/voice heuristics that caused false rejects."
+}

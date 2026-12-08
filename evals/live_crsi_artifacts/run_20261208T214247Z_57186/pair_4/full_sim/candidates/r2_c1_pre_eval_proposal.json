@@ -1,0 +1,16 @@
+{
+  "baseline_ref": "rev-3ff0bfb7ff78",
+  "candidate_ref": "rev-f25c6abd54b9",
+  "code_sha256": "f25c6abd54b9a2b3b45bc30bf15a8f25b9ccf007151b36f2ae52c40e380d7d70",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "tgt_gate_keywords_and_parse_quotes",
+  "proposal_id": "PROP-3",
+  "round": 2,
+  "sample": "s1",
+  "what": "Refined parse_action to use more robust balanced JSON extraction (improved regex for nested structures and unescaped quotes) and removed the cmd-specific quote-escaping sub that caused JSONDecodeError on valid inner quotes. Updated check_completion_gate keyword logic to require explicit notice triggers in proposed_finish (not just history) for suboptimal/missing-deliverable/voice blocks, matching the exact expected notice_keywords_any and preserving allow=false only on true violation cases."
+}

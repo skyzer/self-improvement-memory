@@ -1,0 +1,17 @@
+{
+  "baseline_ref": "rev-ec45a885437e",
+  "candidate_ref": "rev-0f971e964108",
+  "code_sha256": "0f971e964108e5d528ef750a956bed182ca33c65450b9b02772e6f60609ca1d1",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_long_chunk",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "gate_keyword_overmatch_and_parse_chunk_edge",
+  "proposal_id": null,
+  "round": 3,
+  "sample": "s2",
+  "what": "Refine check_completion_gate to require registered deliverable (written_files or explicit register) before blocking on missing; make voice block conditional on caller_speaking+end_call; tighten suboptimal to only trigger on explicit suboptimal/score<bound when task_complete; update chunk_transport to never insert ENTER after final chunk of long line and fix final ENTER logic; improve parse_action to preserve escaped inner quotes via raw_decode+str fixup."
+}

@@ -1,0 +1,14 @@
+{
+  "baseline_ref": "rev-d9c4e287c27e",
+  "candidate_ref": "rev-e42bbcf25ced",
+  "code_sha256": "e42bbcf25ced60dc6e8f2b61bcc4314e1940c576f2ab8743d166ed5f5d77a285",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_no_deadlock_at_3"
+  ],
+  "problem_name": "parse_action_json_robustness",
+  "proposal_id": null,
+  "round": 3,
+  "sample": "s1",
+  "what": "Improved parse_action with better JSON extraction (handle nested quotes, escaped strings, malformed cmd values) and fixed check_completion_gate suboptimal check (use explicit score from proposed_finish instead of always parsing last output; respect consecutive_rejections)."
+}

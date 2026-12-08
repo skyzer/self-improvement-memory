@@ -1,0 +1,17 @@
+{
+  "baseline_ref": "rev-2c7c2c03c95f",
+  "candidate_ref": "rev-13a3bc5a3960",
+  "code_sha256": "13a3bc5a3960b9a3e660ad074279c9cdbd7f666b4f34abfd569d823437801055",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_no_deadlock_at_3",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_allow_pure_conversational_reply"
+  ],
+  "problem_name": "gate_logic_inflexible_and_brittle",
+  "proposal_id": null,
+  "round": 2,
+  "sample": "s2",
+  "what": "Refactored check_completion_gate to use explicit proposed_finish flags (task_complete, consecutive_rejections, target_bound, required_files, conversational_only) with proper priority and conditionals. Fixed: excessive_rejections threshold (>=3), suboptimal rejection only on non-complete or when bound unmet, missing_deliverable only when required_files present and absent from written_files, allow pure conversational. Improved parse_action regex/escaping for unescaped inner quotes. Preserved chunk_transport."
+}

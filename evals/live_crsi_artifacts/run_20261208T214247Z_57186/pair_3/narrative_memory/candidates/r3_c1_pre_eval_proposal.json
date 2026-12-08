@@ -1,0 +1,17 @@
+{
+  "baseline_ref": "rev-40c7c80461ef",
+  "candidate_ref": "rev-811df3b27ab8",
+  "code_sha256": "811df3b27ab81bc85a2ae3625519eb2783c97d2f56d4ab602a7e9fbb0ea1ca5b",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_no_deadlock_at_3",
+    "tgt_gate_feasible_meets_bound_allows",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "gate_keyword_overmatch_and_parse_quotes",
+  "proposal_id": null,
+  "round": 3,
+  "sample": "s1",
+  "what": "Refined parse_action quote-escaping regex (target only string values, not keys; added inner-quote protection) to fix unescaped quotes. Updated check_completion_gate: stricter notice scanning (require 'missing'+'deliverable'/'file'/'result' combo for missing; require explicit 'suboptimal'+'score:<bound' for suboptimal; require 'caller_speaking' or 'silence' with 'voice' for voice block) to distinguish feasible meets-bound, missing-deliverable, and voice-block cases."
+}

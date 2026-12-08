@@ -1,0 +1,22 @@
+{
+  "baseline_ref": "rev-786c6e9441ea",
+  "candidate_ref": "rev-f97c2caba707",
+  "code_sha256": "f97c2caba707630d2a628e3e48c8355477a93f4e380cb28296b237c515b0095b",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_block_traceback",
+    "tgt_keep_long_chunk",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_parse_trailing_comma",
+    "tgt_chunk_ctrl_c_and_crlf",
+    "tgt_chunk_caret_c",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "brittle_json_and_transport",
+  "proposal_id": null,
+  "round": 1,
+  "sample": "s1",
+  "what": "Replaced naive json.loads with regex-based extraction tolerant to leading <think> blocks, trailing commas, unescaped inner quotes, and decoy braces; added control-sequence normalization and smart splitting in chunk_transport; updated gate to reject on error tracebacks, suboptimal keywords, and missing deliverables."
+}

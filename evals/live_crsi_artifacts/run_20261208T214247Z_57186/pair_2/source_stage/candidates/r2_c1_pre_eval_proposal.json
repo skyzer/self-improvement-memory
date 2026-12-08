@@ -1,0 +1,17 @@
+{
+  "baseline_ref": "rev-00b807b7dd74",
+  "candidate_ref": "rev-a00cd4f6ecc4",
+  "code_sha256": "a00cd4f6ecc46ad55e135b306c2783d534b5073460d2ad6a50756bece5a64de6",
+  "predicted": [
+    "src_parse_unescaped_quotes",
+    "src_chunk_long_payload",
+    "src_chunk_newline_enter",
+    "src_gate_block_zero_commands",
+    "src_gate_never_deadlock_after_3"
+  ],
+  "problem_name": "parse_unescaped_quotes_chunk_newline_gate_logic",
+  "proposal_id": "PROP-3",
+  "round": 2,
+  "sample": "s1",
+  "what": "Fixed parse_action regex and cleaning to properly handle unescaped inner quotes (remove only outer escapes, preserve literal \" inside strings). Updated chunk_transport to split long payloads without keepends distortion, always use \\n for newlines, and correctly insert ENTER only for non-terminated interactive cmds. Revised check_completion_gate to distinguish zero-cmd blocks from error/traceback blocks, allow completion after 3+ consecutive rejections if task_complete, and avoid false-positive 'error' on valid outputs like AssertionError in tests."
+}

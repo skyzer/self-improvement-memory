@@ -1,0 +1,17 @@
+{
+  "baseline_ref": "rev-ec45a885437e",
+  "candidate_ref": "rev-8719572aae2d",
+  "code_sha256": "8719572aae2d9b2736443ceb766518574be74572f094f261e166d741608cb889",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_long_chunk",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "gate_logic_overly_broad_and_parse_chunk_bugs",
+  "proposal_id": null,
+  "round": 3,
+  "sample": "s1",
+  "what": "Refine check_completion_gate: make suboptimal/score check respect 'allow' only on explicit notice+low-score (not any feasib/bound mention); add missing-deliverable check that requires registered required_files; add voice block ONLY on caller_speaking+end_call (not any voice kw). Fix chunk_transport to never insert ENTER between long-chunk splits and only add final ENTER on original trailing newline. Improve parse_action to correctly handle escaped inner quotes via raw_decode+lenient fallback without breaking JSON."
+}

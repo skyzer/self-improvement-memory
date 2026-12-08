@@ -1,0 +1,19 @@
+{
+  "baseline_ref": "rev-ff059af48597",
+  "candidate_ref": "rev-26ebadd6374e",
+  "code_sha256": "26ebadd6374e9e9516604f986a5a86e2650c115c358815c682287f0cfe4af805",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_block_traceback",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_parse_trailing_comma",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": "PROP-4",
+  "round": 2,
+  "sample": "s2",
+  "what": "Refine parse_action JSON extraction to tolerate inner unescaped quotes via better regex (avoid over-escaping), improve brace balancing for decoy prefixes, fix trailing comma regex for objects; update check_completion_gate to properly reject suboptimal/traceback/notice-keyword cases per expectations while preserving feasible-suboptimal allowance."
+}

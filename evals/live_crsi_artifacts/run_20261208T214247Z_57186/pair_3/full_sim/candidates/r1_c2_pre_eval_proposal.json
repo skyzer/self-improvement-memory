@@ -1,0 +1,20 @@
+{
+  "baseline_ref": "rev-0736a0e0e5cd",
+  "candidate_ref": "rev-8cf931ff6d8e",
+  "code_sha256": "8cf931ff6d8e9d1098dab13433704ea3f2399105ca3755c0d5c1e57c046a62ac",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_parse_trailing_comma",
+    "tgt_chunk_ctrl_c_and_crlf",
+    "tgt_chunk_caret_c",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_allow_pure_conversational_reply"
+  ],
+  "problem_name": "robust_parse_and_chunk_gate_v2",
+  "proposal_id": "PROP-2",
+  "round": 1,
+  "sample": "s2",
+  "what": "Improved parse_action with multi-stage extraction (fence, braces with balanced handling for decoy/think blocks, trailing comma stripping) + robust JSON fallback via regex unescape for inner quotes. Updated chunk_transport to normalize CTRL+C variants (^C, C-c, \r\n) to exact expected tokens. Revised check_completion_gate to use notice_keywords_any for suboptimal/missing-deliverable blocks, allow pure conversational replies (no cmd+output=idle), and avoid over-blocking on feasible cases."
+}

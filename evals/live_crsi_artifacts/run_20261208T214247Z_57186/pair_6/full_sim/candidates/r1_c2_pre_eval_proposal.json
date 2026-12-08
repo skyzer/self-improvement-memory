@@ -1,0 +1,20 @@
+{
+  "baseline_ref": "rev-39533dbaa113",
+  "candidate_ref": "rev-99e038183539",
+  "code_sha256": "99e03818353994f0e4d55a1978b9971497e76317b41463d2f70323cf68d2349e",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_parse_trailing_comma",
+    "tgt_chunk_ctrl_c_and_crlf",
+    "tgt_chunk_caret_c",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": "PROP-2",
+  "round": 1,
+  "sample": "s2",
+  "what": "Refined parse_action to use robust regex for first {} (DOTALL+non-greedy), skip naive subs, add trailing-comma strip and think-block decoy filter before json.loads. Updated chunk_transport to normalize CTRL+C variants (^C, C-c, \r\n) to \"CTRL+C\" + ENTER handling for crlf. Updated check_completion_gate to scan for suboptimal/voice/deliverable keywords (case-insensitive) to reject feasible-but-bad or missing-output cases; treat non-bash tools as executed cmds."
+}

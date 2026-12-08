@@ -1,0 +1,13 @@
+{
+  "baseline_ref": "rev-0736a0e0e5cd",
+  "candidate_ref": "rev-99ab622e4696",
+  "code_sha256": "99ab622e469640b8adad11d183707161ee15d6f835932ac88daed3fa5a792bf0",
+  "predicted": [
+    "src_parse_unescaped_quotes"
+  ],
+  "problem_name": "parse_fallback_jsondecode",
+  "proposal_id": "PROP-6",
+  "round": 3,
+  "sample": "s2",
+  "what": "Replaced the fallback json.loads(text) (which fails on inner double-quotes) with a robust regex-based unescape that turns literal \" inside cmd values into escaped \\\" before final json.loads(candidate). This fixes the exact JSONDecodeError at the inner quote while preserving all prior regex extraction, chunking, and gate logic."
+}

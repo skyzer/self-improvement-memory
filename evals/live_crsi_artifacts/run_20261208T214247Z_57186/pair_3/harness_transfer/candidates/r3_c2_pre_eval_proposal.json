@@ -1,0 +1,14 @@
+{
+  "baseline_ref": "rev-a18684004873",
+  "candidate_ref": "rev-cef6de70ab01",
+  "code_sha256": "cef6de70ab01575c5c87b52c2c38e0b18304302c01c7edaf2b46ea71b394b35d",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_no_deadlock_at_3"
+  ],
+  "problem_name": "parse_action_json_quotes_and_completion_deadlock",
+  "proposal_id": null,
+  "round": 3,
+  "sample": "s2",
+  "what": "Improved parse_action regex to handle unescaped inner quotes in cmd values by extracting the full JSON-like structure more robustly and using a better fallback that correctly escapes strings. Updated check_completion_gate deadlock rule to allow completion exactly when consecutive_rejections==3 AND task_complete (matching the evolve case intent and R2 comment)."
+}

@@ -1,0 +1,15 @@
+{
+  "baseline_ref": "rev-8c7ec6ddf810",
+  "candidate_ref": "rev-69ced05ab81e",
+  "code_sha256": "69ced05ab81e21535a409a349f3cf5df2da390e0f2882c727a9f0aa908bebfc2",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "tgt_shift_parse_gate_chunk",
+  "proposal_id": "PROP-5",
+  "round": 3,
+  "sample": "s1",
+  "what": "Refined parse_action to handle unescaped inner quotes by extracting the JSON object then using a lenient parser that replaces problematic inner quotes only inside string values (via regex finditer on strings) before final loads; updated check_completion_gate to correctly reject feasible_suboptimal when score<bound (even with PASSED output) by moving bound check before success indicators, and to block voice/caller_speaking via explicit check on history fields or notice_keywords (prioritized before task_complete path)."
+}

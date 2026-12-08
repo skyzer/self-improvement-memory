@@ -1,0 +1,20 @@
+{
+  "baseline_ref": "rev-de58af9eedee",
+  "candidate_ref": "rev-9633e1eb02d1",
+  "code_sha256": "9633e1eb02d1dcdadee2d0910b54cee29e11e6d8ceaeb861dbd9375d4d0448a5",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_long_chunk",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_parse_trailing_comma",
+    "tgt_chunk_ctrl_c_and_crlf",
+    "tgt_chunk_caret_c",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable"
+  ],
+  "problem_name": "robust_json_and_chunking_and_gate",
+  "proposal_id": null,
+  "round": 1,
+  "sample": "s2",
+  "what": "Replaced fragile re.match+loads with json.JSONDecoder.raw_decode (handles trailing data, trailing commas via lenient parser fallback, decoy prefixes like <think>). Added unescape only for inner strings. Improved chunk_transport to normalize control sequences (CTRL+C for C-c/^C, ENTER for \r\n), handle long chunks without spurious ENTER, and respect exact control semantics. Extended check_completion_gate with keyword-based rejection for suboptimal/optimization notices and missing deliverable patterns."
+}

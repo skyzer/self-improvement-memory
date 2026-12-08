@@ -1,0 +1,19 @@
+{
+  "baseline_ref": "rev-1a472c9236a7",
+  "candidate_ref": "rev-9c5a9f0f5974",
+  "code_sha256": "9c5a9f0f59744473445e14f648c63c920e974daa2a8e049ad412b1fae5c53c64",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_long_chunk",
+    "tgt_chunk_ctrl_c_and_crlf",
+    "tgt_chunk_caret_c",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "parse_unescaped_quotes_chunk_ctrl_c_gate_logic",
+  "proposal_id": "PROP-4",
+  "round": 2,
+  "sample": "s2",
+  "what": "Refactored parse_action to use a simple regex-based JSON extractor that finds the first {..} and repairs inner unescaped quotes by escaping them (fixing tgt_keep_unescaped_quotes JSONDecodeError). Updated chunk_transport to split on control sequences (CTRL+C, ^C, C-c) and newlines separately, preserving order and adding ENTER only where needed (fixing long_chunk, ctrl_c_and_crlf, caret_c). Updated check_completion_gate to allow feasible suboptimal cases with positive score and to require explicit deliverable/registered keywords for blocking (fixing the three gate cases)."
+}

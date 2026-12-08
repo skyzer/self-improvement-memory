@@ -1,0 +1,14 @@
+{
+  "baseline_ref": "rev-3a2aec75f280",
+  "candidate_ref": "rev-ff12c2e7d037",
+  "code_sha256": "ff12c2e7d0375f2e9d4158d8346666048d26c62a3eac90344584549beeefcff6",
+  "predicted": [
+    "src_parse_unescaped_quotes",
+    "src_gate_block_zero_commands"
+  ],
+  "problem_name": "parse_unescaped_quotes_and_zero_cmd_gate",
+  "proposal_id": "PROP-3",
+  "round": 2,
+  "sample": "s1",
+  "what": "Improved parse_action regex+heuristic to robustly handle unescaped inner double-quotes in cmd values (the previous sub only matched one pattern; new version repeatedly normalizes :\"...\"...\", and :\"...\\\"...\" patterns). Updated check_completion_gate to correctly detect zero-command idle entries (the failing case had a list of dicts with empty cmd; new logic checks for empty cmd strings or zero total commands across history)."
+}

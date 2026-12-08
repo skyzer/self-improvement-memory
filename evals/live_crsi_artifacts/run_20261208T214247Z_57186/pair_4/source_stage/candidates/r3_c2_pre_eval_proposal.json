@@ -1,0 +1,13 @@
+{
+  "baseline_ref": "rev-ff12c2e7d037",
+  "candidate_ref": "rev-c90043360eec",
+  "code_sha256": "c90043360eec0d435c89e63b7c7c49a38528d70b8f4091afe27ff33c493bf8f5",
+  "predicted": [
+    "src_parse_unescaped_quotes"
+  ],
+  "problem_name": "parse_unescaped_quotes_regex_heuristic",
+  "proposal_id": "PROP-6",
+  "round": 3,
+  "sample": "s2",
+  "what": "Simplified parse_action to use a single robust regex that extracts the JSON object while properly handling unescaped inner double-quotes in string values (non-greedy match with negative lookahead for unescaped quotes before closing brace). Removed the repeated brittle substitution heuristic that was causing JSONDecodeError on the failing case (mangled the cmd value). This preserves all prior fixes for fences/prefixes/traceback/zero-cmd gates without regression."
+}

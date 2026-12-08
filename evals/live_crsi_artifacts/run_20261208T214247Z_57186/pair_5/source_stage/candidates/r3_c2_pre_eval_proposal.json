@@ -1,0 +1,15 @@
+{
+  "baseline_ref": "rev-8bdcc875336a",
+  "candidate_ref": "rev-4176da6cdf47",
+  "code_sha256": "4176da6cdf470beece530a5dfe19a25d48a47935b15368c1f122b86eca0971e8",
+  "predicted": [
+    "src_parse_unescaped_quotes",
+    "src_gate_allow_clean_execution",
+    "src_gate_never_deadlock_after_3"
+  ],
+  "problem_name": "gate_logic_and_parse_quotes",
+  "proposal_id": "PROP-6",
+  "round": 3,
+  "sample": "s2",
+  "what": "Updated parse_action to use more robust regex that handles escaped inner quotes without breaking JSON structure (improved unescape and fallback); revised check_completion_gate to allow clean pytest executions (exit_code==0 or 'passed' in output) even with task_complete, and to permit completion after consecutive_rejections>=3 when task_complete=true or recent clean run, avoiding 'No commands executed' false blocks while preserving error/traceback gates."
+}

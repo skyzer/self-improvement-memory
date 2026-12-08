@@ -1,0 +1,14 @@
+{
+  "baseline_ref": "rev-13a3bc5a3960",
+  "candidate_ref": "rev-b68202968b8e",
+  "code_sha256": "b68202968b8e9bfcec0d48b9396ca8e4b7e1b1474494a43cf318f2cb8ebc19df",
+  "predicted": [
+    "tgt_keep_no_deadlock_at_3",
+    "tgt_gate_feasible_suboptimal_rejects_once"
+  ],
+  "problem_name": "completion_gate_suboptimal_rejection_logic",
+  "proposal_id": null,
+  "round": 3,
+  "sample": "s2",
+  "what": "Refactored suboptimal notice check to reject on any suboptimal keyword when task_complete=true (regardless of score match or target_bound presence), fixing both the false-positive allow on suboptimal score and the false-negative deadlock rejection at exactly 3 rejections. Also tightened consecutive_rejections >=3 check to catch exactly the deadlock case while preserving prior acceptance behavior."
+}

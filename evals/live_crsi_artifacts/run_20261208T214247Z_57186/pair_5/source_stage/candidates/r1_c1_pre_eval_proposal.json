@@ -1,0 +1,20 @@
+{
+  "baseline_ref": "rev-786c6e9441ea",
+  "candidate_ref": "rev-05915a97ef17",
+  "code_sha256": "05915a97ef172537b5a24e8224f1b63799e570ae104b5106d593ba88fc9c77af",
+  "predicted": [
+    "src_parse_fence",
+    "src_parse_unescaped_quotes",
+    "src_parse_prefix_text",
+    "src_chunk_long_payload",
+    "src_chunk_newline_enter",
+    "src_gate_block_parse_error",
+    "src_gate_block_zero_commands",
+    "src_gate_block_traceback"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": "PROP-1",
+  "round": 1,
+  "sample": "s1",
+  "what": "Replaced naive json.loads with robust extraction of first {} block (via regex) then json.loads; added simple line-based chunking for transport that respects newlines/ENTER; updated gate to block on parse errors, zero commands, or tracebacks in history."
+}

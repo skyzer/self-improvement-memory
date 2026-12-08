@@ -1,0 +1,16 @@
+{
+  "baseline_ref": "rev-e844ff0d1d76",
+  "candidate_ref": "rev-762348ef4334",
+  "code_sha256": "762348ef4334424da1dcd8caecb2a7a2da410ccaa727fa9fc4597dfd363bbc3a",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_no_deadlock_at_3",
+    "tgt_gate_feasible_meets_bound_allows",
+    "tgt_gate_registered_deliverable_present"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": "PROP-5",
+  "round": 3,
+  "sample": "s1",
+  "what": "Refine parse_action JSON extraction and quote handling to robustly parse unescaped inner quotes without breaking structure; update check_completion_gate keyword logic to avoid false negatives on 'score' (suboptimal) and 'deliverable' (missing) when positive signals like high score or present files are also in history; preserve all prior safeguards."
+}

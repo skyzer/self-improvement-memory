@@ -1,0 +1,15 @@
+{
+  "baseline_ref": "rev-de58af9eedee",
+  "candidate_ref": "rev-2dbec91b7b78",
+  "code_sha256": "2dbec91b7b789fb472ce7a088eeb23b63de941841b7ff9e9da601b3582920096",
+  "predicted": [
+    "src_parse_unescaped_quotes",
+    "src_chunk_long_payload",
+    "src_gate_block_zero_commands"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": "PROP-3",
+  "round": 2,
+  "sample": "s1",
+  "what": "Improved parse_action regex+cleanup to robustly handle inner double-quotes (unescaped or escaped) by extracting JSON then using a safer replacement that preserves valid escapes; fixed chunk_transport long-payload splitting to never insert spurious ENTER between sub-chunks of a single logical line and to correctly respect max_chunk without extra newlines; updated check_completion_gate to properly detect zero-command idle patterns and allow clean completion when task_complete=true with no rejection history."
+}

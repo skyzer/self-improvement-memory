@@ -1,0 +1,16 @@
+{
+  "baseline_ref": "rev-81d3e2f715f6",
+  "candidate_ref": "rev-ba22dfb2e0c4",
+  "code_sha256": "ba22dfb2e0c47b7bd4004515aee2869a805d580a07a5fa7d88065112998bce89",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": "PROP-4",
+  "round": 2,
+  "sample": "s2",
+  "what": "Refactored parse_action for robust JSON extraction (better regex for nested/quoted content, fixed unescaped inner quotes without breaking outer structure). Updated check_completion_gate to properly detect suboptimal scores/bounds, missing required files in written_files, and voice/call blocks (caller_speaking or silence). Improved history parsing and keyword checks for all failing cases while preserving prior logic."
+}

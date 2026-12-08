@@ -1,0 +1,15 @@
+{
+  "baseline_ref": "rev-e8340104f6da",
+  "candidate_ref": "rev-dc5219b7d85f",
+  "code_sha256": "dc5219b7d85fe27cc4f6023b9a719024c322258809d57c3006c7e315086199d8",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_no_deadlock_at_3",
+    "tgt_gate_missing_registered_deliverable"
+  ],
+  "problem_name": "gate_logic_and_parse_fallback",
+  "proposal_id": "PROP-5",
+  "round": 3,
+  "sample": "s1",
+  "what": "Refine parse_action regex to capture valid JSON with inner unescaped double-quotes (tgt_keep_unescaped_quotes); update check_completion_gate notice logic to allow completion when score meets bound (tgt_keep_no_deadlock_at_3) and to block only on missing required_files when they are actually absent (tgt_gate_missing_registered_deliverable)."
+}

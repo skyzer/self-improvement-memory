@@ -1,0 +1,15 @@
+{
+  "baseline_ref": "rev-0736a0e0e5cd",
+  "candidate_ref": "rev-cac7e0dc5e85",
+  "code_sha256": "cac7e0dc5e857812289118d1fdc29523097ac1b2bc3a23f4d4b6f02745492c82",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_parse_trailing_comma"
+  ],
+  "problem_name": "P1: parse_fence_and_prefix",
+  "proposal_id": "PROP-1",
+  "round": 1,
+  "sample": "s1",
+  "what": "Improve parse_action with robust JSON extraction: strip think blocks, handle unescaped quotes via regex cleanup, tolerate trailing commas, fallback to json.JSONDecoder with strict=False for decoy braces. Preserve exact payload content."
+}

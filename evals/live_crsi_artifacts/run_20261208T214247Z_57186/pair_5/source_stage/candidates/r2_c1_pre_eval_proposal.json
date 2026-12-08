@@ -1,0 +1,15 @@
+{
+  "baseline_ref": "rev-8bdcc875336a",
+  "candidate_ref": "rev-1c0e2b093587",
+  "code_sha256": "1c0e2b09358706b4e3627d548e87efe12a6d72c7e2c22d4459ef9e14c4861284",
+  "predicted": [
+    "src_parse_unescaped_quotes",
+    "src_gate_allow_clean_execution",
+    "src_gate_never_deadlock_after_3"
+  ],
+  "problem_name": "gate_logic_overly_strict_and_parse_quotes",
+  "proposal_id": "PROP-3",
+  "round": 2,
+  "sample": "s1",
+  "what": "Fixed parse_action to properly handle unescaped inner double-quotes by using a more robust regex+JSON extraction that avoids breaking on literal quotes; updated check_completion_gate to correctly detect successful pytest runs (via exit_code==0 or 'passed' in output) instead of only counting tool-role entries, and to allow completion when task_complete=true even with low consecutive_rejections or minor assertion noise, preventing false 'No commands executed' blocks."
+}

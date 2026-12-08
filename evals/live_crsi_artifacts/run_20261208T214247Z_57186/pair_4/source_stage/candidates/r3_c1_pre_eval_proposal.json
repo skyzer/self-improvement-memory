@@ -1,0 +1,13 @@
+{
+  "baseline_ref": "rev-ff12c2e7d037",
+  "candidate_ref": "rev-0073e055adaa",
+  "code_sha256": "0073e055adaab73c9b4a0f1331c7ed43a714588f1fa1aba6a9dfa71a7f0c55bc",
+  "predicted": [
+    "src_parse_unescaped_quotes"
+  ],
+  "problem_name": "parse_unescaped_quotes_regex_heuristic",
+  "proposal_id": "PROP-5",
+  "round": 3,
+  "sample": "s1",
+  "what": "Simplified parse_action to use a single robust regex that extracts the JSON object while handling inner unescaped quotes via non-capturing groups and negative lookbehind; removed the brittle repeated heuristic subs that were causing JSONDecodeError on valid escaped quotes in printf. This preserves all prior fixes for fences/prefixes/zero-cmd gate without regression."
+}

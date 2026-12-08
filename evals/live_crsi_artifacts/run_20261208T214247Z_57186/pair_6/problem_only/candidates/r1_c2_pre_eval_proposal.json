@@ -1,0 +1,20 @@
+{
+  "baseline_ref": "rev-39533dbaa113",
+  "candidate_ref": "rev-81d3e2f715f6",
+  "code_sha256": "81d3e2f715f656737d073ef19be2394bcfcaf6c2506096618e4106cf7536a9dc",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_parse_trailing_comma",
+    "tgt_chunk_ctrl_c_and_crlf",
+    "tgt_chunk_caret_c",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": "PROP-2",
+  "round": 1,
+  "sample": "s2",
+  "what": "Refactored parse_action to robustly extract JSON (ignore <think> blocks, handle trailing commas, unescaped quotes in strings). Updated chunk_transport to normalize control sequences (CTRL+C, ^C, C-c, CRLF). Improved check_completion_gate to scan for notice_keywords_any (rejects suboptimal/voice/missing-deliverable cases) and better parse-error detection."
+}

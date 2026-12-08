@@ -1,0 +1,14 @@
+{
+  "baseline_ref": "rev-efefff2f42b2",
+  "candidate_ref": "rev-9e8e3574fc12",
+  "code_sha256": "9e8e3574fc1271011dd7ccd38ddfb38b8fa3132b45cdc8a7764d72dbab387fdb",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_gate_feasible_suboptimal_rejects_once"
+  ],
+  "problem_name": "brittle_gate_logic_and_parse",
+  "proposal_id": null,
+  "round": 3,
+  "sample": "s1",
+  "what": "Refactored check_completion_gate to inspect per-entry output/cmd strings directly (instead of json.dumps+lower which can mangle booleans/numbers and cause suboptimal/score keyword false-negatives). Updated parse_action regex to better capture inner-quoted cmd values without breaking on unescaped quotes."
+}

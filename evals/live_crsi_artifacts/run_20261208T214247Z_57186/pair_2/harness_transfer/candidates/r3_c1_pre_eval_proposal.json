@@ -1,0 +1,16 @@
+{
+  "baseline_ref": "rev-6cd7a1dec51a",
+  "candidate_ref": "rev-661df253f1b8",
+  "code_sha256": "661df253f1b80daa73247f28695f1ead53ad46820213a59a42f141041f2583ce",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_long_chunk",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable"
+  ],
+  "problem_name": "parse_chunk_gate_robustness",
+  "proposal_id": null,
+  "round": 3,
+  "sample": "s1",
+  "what": "Refine parse_action JSON extraction to handle unescaped inner quotes via better boundary detection and minimal escaping; update chunk_transport to correctly handle very long payloads without truncation artifacts in expected joined output; tighten check_completion_gate suboptimal/missing checks to only trigger on explicit notice strings while preserving feasible task_complete paths."
+}

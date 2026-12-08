@@ -1,0 +1,20 @@
+{
+  "baseline_ref": "rev-de58af9eedee",
+  "candidate_ref": "rev-1b14a73b4efc",
+  "code_sha256": "1b14a73b4efc3a73edb2e35f75bca4073abd9efc880596c493e4b67be78dad86",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_long_chunk",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_parse_trailing_comma",
+    "tgt_chunk_ctrl_c_and_crlf",
+    "tgt_chunk_caret_c",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": "PROP-2",
+  "round": 1,
+  "sample": "s2",
+  "what": "Replaced naive regex+loads with robust JSON extraction that tolerates trailing commas, embedded think blocks, unescaped inner quotes, and decoy braces; improved chunk_transport to correctly tokenize CTRL+C, ^C, CRLF, and long payloads without spurious ENTERs; extended check_completion_gate to detect suboptimal/optimization notices and missing deliverable keywords."
+}

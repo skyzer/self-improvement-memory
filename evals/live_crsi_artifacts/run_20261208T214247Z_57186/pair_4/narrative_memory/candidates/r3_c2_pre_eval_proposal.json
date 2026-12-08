@@ -1,0 +1,14 @@
+{
+  "baseline_ref": "rev-efefff2f42b2",
+  "candidate_ref": "rev-4e1e2d4e733c",
+  "code_sha256": "4e1e2d4e733cc45709c31ca7d89f99d36d382b0d3208feb3ea86089223fb6417",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_gate_feasible_suboptimal_rejects_once"
+  ],
+  "problem_name": "parse_unescaped_quotes_and_suboptimal_gate",
+  "proposal_id": null,
+  "round": 3,
+  "sample": "s2",
+  "what": "Updated parse_action regex to better handle inner unescaped quotes in cmd values (improved heuristic loop and fallback). Refactored check_completion_gate suboptimal check to inspect per-entry output/cmd strings directly (preserves case and avoids json.dumps lower() issues that caused false negatives on 'score: 42' etc.). This fixes both failing cases without regressing prior improvements."
+}

@@ -1,0 +1,20 @@
+{
+  "baseline_ref": "rev-39533dbaa113",
+  "candidate_ref": "rev-9b9555bbf073",
+  "code_sha256": "9b9555bbf073fda3f9a36526eec5bc4b1378ce3501c739391fc868e92e15e984",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_parse_trailing_comma",
+    "tgt_chunk_ctrl_c_and_crlf",
+    "tgt_chunk_caret_c",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": null,
+  "round": 1,
+  "sample": "s1",
+  "what": "Improved parse_action with robust regex for JSON (handles unescaped quotes, trailing commas, decoy braces, think blocks). Updated chunk_transport for control sequences (CTRL+C, ^C, C-c, CRLF). Enhanced check_completion_gate with keyword-based rejection for suboptimal/voice/missing-deliverable cases."
+}

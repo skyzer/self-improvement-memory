@@ -1,0 +1,21 @@
+{
+  "baseline_ref": "rev-0736a0e0e5cd",
+  "candidate_ref": "rev-739a580751a5",
+  "code_sha256": "739a580751a5336eac19b3902119e0e959c2822fe6add970e0eedfdfca26aa2c",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_parse_trailing_comma",
+    "tgt_chunk_ctrl_c_and_crlf",
+    "tgt_chunk_caret_c",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_allow_pure_conversational_reply",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "parse_robustness_and_gate_logic",
+  "proposal_id": "PROP-1",
+  "round": 1,
+  "sample": "s1",
+  "what": "Improved parse_action with multi-stage extraction (fence, braces with balancing, prefix stripping) + tolerant JSON loading (strip trailing commas, unescape inner quotes, fallback to ast.literal_eval for robustness). Updated chunk_transport to normalize CTRL+C variants (^C, C-c, \r\n) to \"CTRL+C\" + ENTER. Revised check_completion_gate to scan full history for block conditions (parse_error, zero-cmd, traceback), allow pure conversational replies (no cmd but non-idle output or assistant turns), and block suboptimal gates via notice_keywords_any in proposed_finish or outputs."
+}

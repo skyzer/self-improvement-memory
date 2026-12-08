@@ -1,0 +1,19 @@
+{
+  "baseline_ref": "rev-ea30f3efab5e",
+  "candidate_ref": "rev-6667464f50a9",
+  "code_sha256": "6667464f50a9399e2d9a5077e5c75a8055b1f06b8603187203f72cac8a6501c4",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_chunk_ctrl_c_and_crlf",
+    "tgt_chunk_caret_c",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "robust_parsing_chunking_gate",
+  "proposal_id": null,
+  "round": 2,
+  "sample": "s1",
+  "what": "Improved parse_action with better JSON extraction (strip think blocks, handle inner quotes/escapes), fixed chunk_transport control splitting and ENTER normalization, enhanced check_completion_gate with keyword-based rejection for suboptimal/missing/voice cases while allowing feasible passes."
+}

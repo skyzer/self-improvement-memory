@@ -1,0 +1,20 @@
+{
+  "baseline_ref": "rev-de58af9eedee",
+  "candidate_ref": "rev-8605c9ca77fa",
+  "code_sha256": "8605c9ca77fa7666665bfead336930654b27921be428a38e500338c5f10e9060",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_long_chunk",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_parse_trailing_comma",
+    "tgt_chunk_ctrl_c_and_crlf",
+    "tgt_chunk_caret_c",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": "PROP-2",
+  "round": 1,
+  "sample": "s2",
+  "what": "Refined parse_action to extract first top-level JSON object (skipping prefixes/think blocks via non-greedy + balanced brace count), tolerate trailing commas via regex removal, and avoid destructive unescape (keep inner quotes as-is for valid JSON). Updated chunk_transport to normalize control sequences (C-c->CTRL+C, ^C->CTRL+C, CRLF->ENTER), avoid spurious ENTER on long-line splits, and handle final empty lines precisely. Updated check_completion_gate to scan full history for error patterns, require registered deliverable keywords for allow, and block feasible-suboptimal notices while allow..."
+}

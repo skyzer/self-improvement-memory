@@ -1,0 +1,16 @@
+{
+  "baseline_ref": "rev-3ff0bfb7ff78",
+  "candidate_ref": "rev-4b2cf703cf3a",
+  "code_sha256": "4b2cf703cf3a1d6e595ad7470238463662701f70315c66543297ec89e5b7b620",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "tgt_gate_keyword_and_parse_unescaped",
+  "proposal_id": "PROP-4",
+  "round": 2,
+  "sample": "s2",
+  "what": "Updated parse_action to use a more robust regex for extracting JSON (non-greedy with better balancing and fallback to full text after cleaning) and simplified unescaped quote handling to avoid mangling valid cases like grep \"error\". Updated check_completion_gate to require notice_keywords_any in the returned notice string for all block categories (optim/deliver/voice) to match exact evolve expectations, while preserving keyword detection logic and other safeguards."
+}

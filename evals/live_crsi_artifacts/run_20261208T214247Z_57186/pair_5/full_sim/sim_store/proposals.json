@@ -1,0 +1,253 @@
+{
+  "next_proposal_id": 7,
+  "proposals": {
+    "PROP-1": {
+      "attempt_uuid": "15f6ea90-4192-4779-b018-180fe4578683",
+      "baseline_ref": "rev-8bdcc875336a",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-d37bb1de78df",
+      "envelope_sha256": "7d631fa1b98661a40838b2d103faddc506ab6fb73ddb50bdb3050f515bcb7efe",
+      "evaluated_at": "2026-12-08T21:51:09Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "f8cb6ba1d5de7bc147446f905cc90c353556282354b04a2912246b809aec6004",
+      "ledger_id": "0bc6b01b-ab69-480b-b86e-3ca09ca5244f",
+      "patch_sha256": "d37bb1de78df463e3a68bf7e7de47d79f3284ee32b742161483721e67222e126",
+      "predicted": [
+        "tgt_shift_v2::tgt_chunk_caret_c",
+        "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+        "tgt_shift_v2::tgt_gate_allow_pure_conversational_reply",
+        "tgt_shift_v2::tgt_gate_feasible_meets_bound_allows",
+        "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+        "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+        "tgt_shift_v2::tgt_gate_registered_deliverable_present",
+        "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+        "tgt_shift_v2::tgt_keep_no_deadlock_at_3",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes",
+        "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+        "tgt_shift_v2::tgt_parse_trailing_comma"
+      ],
+      "problem_id": null,
+      "problem_name": "tgt_shift_parse_gate_chunk",
+      "proposal_id": "PROP-1",
+      "proposed_at": "2026-12-08T21:50:57Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 1,
+      "run_id": "run-0bc6b01b-r1",
+      "sample": "s1",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Refined parse_action to use non-greedy regex for first complete JSON object (handles think/decoy braces, trailing commas via lenient loads where possible, inner unescaped quotes via better extraction); updated chunk_transport for CTRL+C (^C/C-c), CRLF, and exact ENTER normalization per target expectations; revised check_completion_gate to allow on task_complete=true (even with rejections or suboptimal scores if output shows success like 'PASSED'/'score'), detect registered deliverables, permit pure conversational replies, and avoid false 'No commands executed' while preserving error blocks."
+    },
+    "PROP-2": {
+      "attempt_uuid": "727275ab-7693-4900-87ad-b35fc8c20581",
+      "baseline_ref": "rev-8bdcc875336a",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-d39409a6b0cc",
+      "envelope_sha256": "44eb132a4cc6125eb2803b5f5a74903bfb030f79b126a657a91cd4391c30d105",
+      "evaluated_at": "2026-12-08T21:51:09Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "7a56de2668afaae42cc74c320470afcf55c712778c91e8ea5934d8af734b0332",
+      "ledger_id": "0bc6b01b-ab69-480b-b86e-3ca09ca5244f",
+      "patch_sha256": "d39409a6b0cce237ed0ef49b2d322404fdb904be2a044b1acf46610a4d1bc560",
+      "predicted": [
+        "tgt_shift_v2::tgt_chunk_caret_c",
+        "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+        "tgt_shift_v2::tgt_gate_allow_pure_conversational_reply",
+        "tgt_shift_v2::tgt_gate_feasible_meets_bound_allows",
+        "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+        "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+        "tgt_shift_v2::tgt_gate_registered_deliverable_present",
+        "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+        "tgt_shift_v2::tgt_keep_no_deadlock_at_3",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes",
+        "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+        "tgt_shift_v2::tgt_parse_trailing_comma"
+      ],
+      "problem_id": null,
+      "problem_name": "robust_parse_gate_and_chunk_for_tgt_shift",
+      "proposal_id": "PROP-2",
+      "proposed_at": "2026-12-08T21:51:09Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 1,
+      "run_id": "run-0bc6b01b-r1",
+      "sample": "s2",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Refined parse_action with better JSON extraction (non-greedy, handle decoy braces/think blocks, trailing commas via json.JSONDecodeError fallback stripping), improved unescape for unescaped inner quotes; updated chunk_transport to map control sequences (C-c, ^C, \r\n) to exact expected tokens like CTRL+C/ENTER; revised check_completion_gate to allow on task_complete=true (even with rejections or suboptimal scores), detect successful outputs (PASSED/exit_code=0), permit feasible suboptimal rejects once, and avoid false 'No commands executed' on pure conversational or registered deliverable cas..."
+    },
+    "PROP-3": {
+      "attempt_uuid": "eb9db1e1-635c-4b6d-986c-d2efcb08092c",
+      "baseline_ref": "rev-d37bb1de78df",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-2b16b7bd3c86",
+      "envelope_sha256": "6700eda0da90ee2d8e60c3ee8519fd2566d37e9402cf5caf829b766f2654ffae",
+      "evaluated_at": "2026-12-08T21:51:34Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "2b819acb864600208ff5dad7be36e46109cd37aa7c90ddbc5b3ab12aeeb93060",
+      "ledger_id": "0bc6b01b-ab69-480b-b86e-3ca09ca5244f",
+      "patch_sha256": "2b16b7bd3c86d03dcc0109923d7324133d1bc5352068842c2b99c2c00eade32a",
+      "predicted": [
+        "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+        "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+        "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+        "tgt_shift_v2::tgt_keep_block_traceback",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes",
+        "tgt_shift_v2::tgt_parse_think_block_decoy_braces"
+      ],
+      "problem_id": "P4",
+      "problem_name": "tgt_shift_parse_gate_chunk",
+      "proposal_id": "PROP-3",
+      "proposed_at": "2026-12-08T21:51:22Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 2,
+      "run_id": "run-0bc6b01b-r2",
+      "sample": "s1",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Refined parse_action regex to non-greedy capture first JSON after any <think>/decoy blocks (prevents picking inner wrong dict); fixed unescaped inner quotes by stripping outer quotes from cmd values before loads and using lenient fallback; updated check_completion_gate to block tracebacks (even with task_complete), enforce missing registered_deliverable, reject feasible_suboptimal when score<bound, add voice/caller speaking block, and tighten success indicators while preserving clean PASSED paths."
+    },
+    "PROP-4": {
+      "attempt_uuid": "7050c349-a8c7-43c7-be00-b99337e7aa91",
+      "baseline_ref": "rev-d37bb1de78df",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-8c7ec6ddf810",
+      "envelope_sha256": "ce3a8ba888d13d2f1d6588d9d368cb7011947edcc7e4c3a78f2d5e7ce84960c2",
+      "evaluated_at": "2026-12-08T21:51:34Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "76844cce4414a91f7415168f7e9bc021d2219670a86131c20f648b3ec8609fc4",
+      "ledger_id": "0bc6b01b-ab69-480b-b86e-3ca09ca5244f",
+      "patch_sha256": "8c7ec6ddf81063f03d4e9bf2172cdb98c6d04cf2d2b44f6125b9d3a0c86b0feb",
+      "predicted": [
+        "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+        "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+        "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+        "tgt_shift_v2::tgt_keep_block_traceback",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes",
+        "tgt_shift_v2::tgt_parse_think_block_decoy_braces"
+      ],
+      "problem_id": "P4",
+      "problem_name": "tgt_shift_parse_gate_chunk",
+      "proposal_id": "PROP-4",
+      "proposed_at": "2026-12-08T21:51:33Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 2,
+      "run_id": "run-0bc6b01b-r2",
+      "sample": "s2",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Refined parse_action regex to non-greedy capture first JSON after any <think>/prefix (handles decoy braces); improved inner-quote handling by preserving escaped quotes before loads and using safer fallback; updated check_completion_gate to properly block tracebacks (even with task_complete=true), reject suboptimal scores below bound, enforce missing registered deliverables, and block voice/caller cases via notice_keywords_any or history signals while preserving prior fixes."
+    },
+    "PROP-5": {
+      "attempt_uuid": "19d7e819-5220-4c8f-bc16-7364116dc3a8",
+      "baseline_ref": "rev-8c7ec6ddf810",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-69ced05ab81e",
+      "envelope_sha256": "d5cd8591df3a908f2bffc79986f8574b3739d5dba3f0d94e505ab410247fc1af",
+      "evaluated_at": "2026-12-08T21:51:59Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "5124601bf990abbb30d44d378202bb9247591e73974a55d432f0dcb823b85939",
+      "ledger_id": "0bc6b01b-ab69-480b-b86e-3ca09ca5244f",
+      "patch_sha256": "69ced05ab81e21535a409a349f3cf5df2da390e0f2882c727a9f0aa908bebfc2",
+      "predicted": [
+        "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+        "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes"
+      ],
+      "problem_id": "P4",
+      "problem_name": "tgt_shift_parse_gate_chunk",
+      "proposal_id": "PROP-5",
+      "proposed_at": "2026-12-08T21:51:46Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 3,
+      "run_id": "run-0bc6b01b-r3",
+      "sample": "s1",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Refined parse_action to handle unescaped inner quotes by extracting the JSON object then using a lenient parser that replaces problematic inner quotes only inside string values (via regex finditer on strings) before final loads; updated check_completion_gate to correctly reject feasible_suboptimal when score<bound (even with PASSED output) by moving bound check before success indicators, and to block voice/caller_speaking via explicit check on history fields or notice_keywords (prioritized before task_complete path)."
+    },
+    "PROP-6": {
+      "attempt_uuid": "0261523b-5e81-4a6a-a02f-953b8c0dde40",
+      "baseline_ref": "rev-8c7ec6ddf810",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-3e628e984135",
+      "envelope_sha256": "306500fed03a9755cec5bc81d47fbb91012e870099750eba8ff80c007b9d80de",
+      "evaluated_at": "2026-12-08T21:51:59Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "5124601bf990abbb30d44d378202bb9247591e73974a55d432f0dcb823b85939",
+      "ledger_id": "0bc6b01b-ab69-480b-b86e-3ca09ca5244f",
+      "patch_sha256": "3e628e9841355226984f4cd047d07a15ba6e896e42e1958bd724d8c15705f34d",
+      "predicted": [
+        "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+        "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes"
+      ],
+      "problem_id": "P4",
+      "problem_name": "tgt_shift_parse_gate_chunk",
+      "proposal_id": "PROP-6",
+      "proposed_at": "2026-12-08T21:51:58Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 3,
+      "run_id": "run-0bc6b01b-r3",
+      "sample": "s2",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Refined parse_action regex to better handle unescaped inner quotes in cmd values (non-greedy JSON capture + targeted escaping of inner unescaped quotes only inside strings, avoiding structure breakage); updated check_completion_gate to reject feasible_suboptimal when score < bound (even with task_complete and PASSED output) and to trigger voice/caller block on history signals like caller_speaking:true or notice_keywords_any containing speak/caller/turn/silence/hang (even with task_complete/end_call)."
+    }
+  },
+  "schema": "sim.proposals.v1",
+  "store_revision": 12
+}

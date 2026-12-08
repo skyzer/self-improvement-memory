@@ -1,0 +1,17 @@
+{
+  "baseline_ref": "rev-84f79be7871e",
+  "candidate_ref": "rev-ddf42896e0a0",
+  "code_sha256": "ddf42896e0a0ed408fca42c4c7cce95f88d7d528bbc3f0ff704d1e9ccb763ea4",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_long_chunk",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": null,
+  "round": 3,
+  "sample": "s1",
+  "what": "Refined parse_action regex+normalization to robustly handle unescaped inner quotes in cmd values (e.g. grep \"error\"); fixed chunk_transport to avoid spurious ENTER after final long-chunk and correctly handle max_chunk splits; updated check_completion_gate to properly reject suboptimal scores, missing deliverables, and voice/caller blocks using improved keyword/regex logic that matches failing cases."
+}

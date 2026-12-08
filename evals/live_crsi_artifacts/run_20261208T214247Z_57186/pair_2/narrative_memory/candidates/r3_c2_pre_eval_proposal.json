@@ -1,0 +1,18 @@
+{
+  "baseline_ref": "rev-6070a9fa99db",
+  "candidate_ref": "rev-7c45d6f2f5cf",
+  "code_sha256": "7c45d6f2f5cfd5d84029ec9458f90d58d7c74f2c794ac9562acf3284c536a59a",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_long_chunk",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "parse_fence_prefix_json",
+  "proposal_id": null,
+  "round": 3,
+  "sample": "s2",
+  "what": "Refine parse_action regex to robustly extract first JSON (handle unescaped inner quotes in strings, think-block decoy braces, trailing commas, ctrl chars); update chunk_transport to split long payloads without spurious ENTERs in middle of line; update check_completion_gate to reject suboptimal/voice/missing-deliverable only on feasible non-zero-command finishes (fix false positives on early feasible suboptimal or missing-deliverable cases)."
+}

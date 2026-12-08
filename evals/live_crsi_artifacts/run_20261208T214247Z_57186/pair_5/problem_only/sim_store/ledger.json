@@ -1,0 +1,936 @@
+{
+  "aliases": {},
+  "carried_from": [
+    {
+      "carried_at": "2026-12-08T21:50:46Z",
+      "into_context": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "source_context": {
+        "benchmark": "src_execution_v1",
+        "domain": "agent_harness",
+        "model": "grok-4.20-0309-non-reasoning-src",
+        "provider": "xai"
+      },
+      "source_ledger_id": "f8056563-49bc-497d-886d-cc14bddcb9ea"
+    }
+  ],
+  "created_at": "2026-12-08T21:50:46Z",
+  "current_context": {
+    "benchmark": "tgt_shift_v2",
+    "domain": "agent_harness",
+    "model": "grok-4.20-0309-non-reasoning-tgt",
+    "provider": "xai"
+  },
+  "ledger_id": "a1bc126d-eea9-4a96-bc7d-9e87123a5d64",
+  "next_id": 4,
+  "problems": [
+    {
+      "attempts": [
+        {
+          "accepted": false,
+          "artifact_sha256": "87bc338d23421069c59d3098685bfd806ee3c9dd991dce0085b7265dc4f9b5c6",
+          "attempt_uuid": "f60b0de1-af50-43ce-8fa9-8bdb82c3ac45",
+          "carried_from_ledger_id": "f8056563-49bc-497d-886d-cc14bddcb9ea",
+          "envelope_sha256": "93ec25a7bd2711e65ddbc5f4f531907efeef1936cf9f46a51345d31dd8457141",
+          "extra_metrics": {},
+          "failed": 4,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [
+            "src_execution_v1::src_chunk_long_payload",
+            "src_execution_v1::src_gate_block_parse_error",
+            "src_execution_v1::src_gate_block_traceback",
+            "src_execution_v1::src_gate_block_zero_commands",
+            "src_execution_v1::src_parse_fence",
+            "src_execution_v1::src_parse_prefix_text"
+          ],
+          "missed": [
+            "src_execution_v1::src_chunk_newline_enter",
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "needs_target_verification": true,
+          "operation_id": "ba3060e09fffa070d00e227ed3e9783944aa5f0f9c88d9f3f4d0694fec81d15e",
+          "passed": 6,
+          "patch_sha256": "05915a97ef172537b5a24e8224f1b63799e570ae104b5106d593ba88fc9c77af",
+          "predicted": [
+            "src_execution_v1::src_chunk_long_payload",
+            "src_execution_v1::src_chunk_newline_enter",
+            "src_execution_v1::src_gate_block_parse_error",
+            "src_execution_v1::src_gate_block_traceback",
+            "src_execution_v1::src_gate_block_zero_commands",
+            "src_execution_v1::src_parse_fence",
+            "src_execution_v1::src_parse_prefix_text",
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "proposal_id": "PROP-1",
+          "proposed_at": "2026-12-08T21:50:09Z",
+          "provenance": {
+            "baseline_artifact_sha256": "2829a162021faca7dec5a2d1460809260541f6b6bab5062ac1817cb5c7e08827",
+            "baseline_ref": "rev-786c6e9441ea",
+            "benchmark": "src_execution_v1",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-05915a97ef17",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-src",
+            "provider": "xai",
+            "run_id": "run-f8056563-r1"
+          },
+          "recorded_at": "2026-12-08T21:50:16Z",
+          "regressed": [
+            "src_execution_v1::src_gate_allow_clean_execution:case",
+            "src_execution_v1::src_gate_never_deadlock_after_3:case"
+          ],
+          "regressions_detail": [
+            {
+              "case": "src_gate_allow_clean_execution",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            },
+            {
+              "case": "src_gate_never_deadlock_after_3",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            }
+          ],
+          "round": 1,
+          "sample": "s1",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 10,
+          "validity": "valid",
+          "what": "Replaced naive json.loads with robust extraction of first {} block (via regex) then json.loads; added simple line-based chunking for transport that respects newlines/ENTER; updated gate to block on parse errors, zero commands, or tracebacks in history."
+        },
+        {
+          "accepted": true,
+          "artifact_sha256": "3f00a39921eec17e36428f3155677233f18bc9a5b5f88ecf310ba30d6f838a20",
+          "attempt_uuid": "40ec4e44-cfa6-4e5c-836a-3db4121958be",
+          "carried_from_ledger_id": "f8056563-49bc-497d-886d-cc14bddcb9ea",
+          "envelope_sha256": "bd40800958ab0f6ee32288131d9905e144da4594e20d9d4dfc570088d7eaf748",
+          "extra_metrics": {},
+          "failed": 3,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [
+            "src_execution_v1::src_chunk_long_payload",
+            "src_execution_v1::src_chunk_newline_enter",
+            "src_execution_v1::src_gate_block_parse_error",
+            "src_execution_v1::src_gate_block_traceback",
+            "src_execution_v1::src_gate_block_zero_commands",
+            "src_execution_v1::src_parse_fence",
+            "src_execution_v1::src_parse_prefix_text"
+          ],
+          "missed": [
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "needs_target_verification": true,
+          "operation_id": "ae54d015129950a40ee761932bb0cbb705d3bcf78c7985af52ef39ee23e87c6d",
+          "passed": 7,
+          "patch_sha256": "8bdcc875336aea72b5313e419e1acff8fb14819bff35122dea4364fc57672afd",
+          "predicted": [
+            "src_execution_v1::src_chunk_long_payload",
+            "src_execution_v1::src_chunk_newline_enter",
+            "src_execution_v1::src_gate_block_parse_error",
+            "src_execution_v1::src_gate_block_traceback",
+            "src_execution_v1::src_gate_block_zero_commands",
+            "src_execution_v1::src_parse_fence",
+            "src_execution_v1::src_parse_prefix_text",
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "proposal_id": "PROP-2",
+          "proposed_at": "2026-12-08T21:50:16Z",
+          "provenance": {
+            "baseline_artifact_sha256": "2829a162021faca7dec5a2d1460809260541f6b6bab5062ac1817cb5c7e08827",
+            "baseline_ref": "rev-786c6e9441ea",
+            "benchmark": "src_execution_v1",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-8bdcc875336a",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-src",
+            "provider": "xai",
+            "run_id": "run-f8056563-r1"
+          },
+          "recorded_at": "2026-12-08T21:50:16Z",
+          "regressed": [
+            "src_execution_v1::src_gate_allow_clean_execution:case",
+            "src_execution_v1::src_gate_never_deadlock_after_3:case"
+          ],
+          "regressions_detail": [
+            {
+              "case": "src_gate_allow_clean_execution",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            },
+            {
+              "case": "src_gate_never_deadlock_after_3",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            }
+          ],
+          "round": 1,
+          "sample": "s2",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 10,
+          "validity": "valid",
+          "what": "Replaced naive json.loads with robust extraction of first {} block (via regex) then json.loads; added simple line-by-line chunking with ENTER handling for transport; implemented basic command-count gate that blocks on parse errors, zero commands, or tracebacks."
+        },
+        {
+          "accepted": false,
+          "artifact_sha256": "b14773e70c5c509252b82722f36acfda07ef193590d8b2ea3cd861f8d9d2bcb1",
+          "attempt_uuid": "a14ae979-9792-4d74-848f-c84f7c745486",
+          "envelope_sha256": "6c88e5ab41b4cd7438bc0f04f21ca9949341492fcb67ae8e32295ae0dd43e539",
+          "extra_metrics": {},
+          "failed": 9,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [
+            "tgt_shift_v2::tgt_gate_feasible_meets_bound_allows",
+            "tgt_shift_v2::tgt_gate_registered_deliverable_present",
+            "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+            "tgt_shift_v2::tgt_parse_trailing_comma"
+          ],
+          "missed": [
+            "tgt_shift_v2::tgt_chunk_caret_c",
+            "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+            "tgt_shift_v2::tgt_gate_allow_pure_conversational_reply",
+            "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+            "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+            "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+            "tgt_shift_v2::tgt_keep_no_deadlock_at_3",
+            "tgt_shift_v2::tgt_keep_unescaped_quotes"
+          ],
+          "needs_target_verification": false,
+          "operation_id": "a8790838cca536f7451c6ec9d40780b34b534a56b3e1297276ae7beb593e1dde",
+          "passed": 5,
+          "patch_sha256": "a16aba2cd6fa0265d05aa5cea74a4ad450ee1a3af4cec59b4bd01da5fd456054",
+          "predicted": [
+            "tgt_shift_v2::tgt_chunk_caret_c",
+            "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+            "tgt_shift_v2::tgt_gate_allow_pure_conversational_reply",
+            "tgt_shift_v2::tgt_gate_feasible_meets_bound_allows",
+            "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+            "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+            "tgt_shift_v2::tgt_gate_registered_deliverable_present",
+            "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+            "tgt_shift_v2::tgt_keep_no_deadlock_at_3",
+            "tgt_shift_v2::tgt_keep_unescaped_quotes",
+            "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+            "tgt_shift_v2::tgt_parse_trailing_comma"
+          ],
+          "proposal_id": "PROP-1",
+          "proposed_at": "2026-12-08T21:50:57Z",
+          "provenance": {
+            "baseline_artifact_sha256": "ff57acc14341a2c35470ab78345892fc036c15b62af1c2538f409a750d183136",
+            "baseline_ref": "rev-8bdcc875336a",
+            "benchmark": "tgt_shift_v2",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-a16aba2cd6fa",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-tgt",
+            "provider": "xai",
+            "run_id": "run-a1bc126d-r1"
+          },
+          "recorded_at": "2026-12-08T21:51:10Z",
+          "regressed": [
+            "tgt_shift_v2::tgt_keep_block_traceback:case"
+          ],
+          "regressions_detail": [
+            {
+              "case": "tgt_keep_block_traceback",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            }
+          ],
+          "round": 1,
+          "sample": "s1",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 14,
+          "validity": "valid",
+          "what": "Replaced naive regex+loads with robust JSON extraction that tolerates inner quotes, trailing commas, and leading think blocks; improved chunk_transport to normalize control sequences (C-c, ^C, \r, \r\n) to canonical CTRL+C/ENTER and respect max_chunk; updated check_completion_gate to correctly parse feasible/suboptimal signals, respect target_bound, and avoid false 'No commands executed' on valid histories."
+        },
+        {
+          "accepted": true,
+          "artifact_sha256": "7a56de2668afaae42cc74c320470afcf55c712778c91e8ea5934d8af734b0332",
+          "attempt_uuid": "fcb91207-90cc-4cd7-9b24-439c91d88d64",
+          "envelope_sha256": "279435c3efac13754d335e68c3301190a7a3f7be78d3dbe9c1b33a15b0db01ab",
+          "extra_metrics": {},
+          "failed": 7,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [
+            "tgt_shift_v2::tgt_chunk_caret_c",
+            "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+            "tgt_shift_v2::tgt_gate_allow_pure_conversational_reply",
+            "tgt_shift_v2::tgt_gate_feasible_meets_bound_allows",
+            "tgt_shift_v2::tgt_gate_registered_deliverable_present",
+            "tgt_shift_v2::tgt_keep_no_deadlock_at_3"
+          ],
+          "missed": [
+            "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+            "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+            "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+            "tgt_shift_v2::tgt_keep_unescaped_quotes",
+            "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+            "tgt_shift_v2::tgt_parse_trailing_comma"
+          ],
+          "needs_target_verification": false,
+          "operation_id": "7cae3b6cd9d0a88b64d5cf923b816d582e95f9718b2c89fd55d99a7b8e6b1e28",
+          "passed": 7,
+          "patch_sha256": "ff059af485970d355011a8080dcb58767fae25c2a1d7b4b75eb7410e09be8ea4",
+          "predicted": [
+            "tgt_shift_v2::tgt_chunk_caret_c",
+            "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+            "tgt_shift_v2::tgt_gate_allow_pure_conversational_reply",
+            "tgt_shift_v2::tgt_gate_feasible_meets_bound_allows",
+            "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+            "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+            "tgt_shift_v2::tgt_gate_registered_deliverable_present",
+            "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+            "tgt_shift_v2::tgt_keep_no_deadlock_at_3",
+            "tgt_shift_v2::tgt_keep_unescaped_quotes",
+            "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+            "tgt_shift_v2::tgt_parse_trailing_comma"
+          ],
+          "proposal_id": "PROP-2",
+          "proposed_at": "2026-12-08T21:51:09Z",
+          "provenance": {
+            "baseline_artifact_sha256": "ff57acc14341a2c35470ab78345892fc036c15b62af1c2538f409a750d183136",
+            "baseline_ref": "rev-8bdcc875336a",
+            "benchmark": "tgt_shift_v2",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-ff059af48597",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-tgt",
+            "provider": "xai",
+            "run_id": "run-a1bc126d-r1"
+          },
+          "recorded_at": "2026-12-08T21:51:10Z",
+          "regressed": [
+            "tgt_shift_v2::tgt_keep_block_traceback:case"
+          ],
+          "regressions_detail": [
+            {
+              "case": "tgt_keep_block_traceback",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            }
+          ],
+          "round": 1,
+          "sample": "s2",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 14,
+          "validity": "valid",
+          "what": "Replaced naive regex+loads with robust JSON extraction that tolerates inner unescaped quotes, trailing commas, and think-block prefixes; rewrote chunk_transport to canonicalize CTRL+C variants (^C, C-c, \r\n) and produce exact expected tokens; updated gate to allow feasible suboptimal meets-bound cases and avoid false 'No commands executed' on valid histories."
+        },
+        {
+          "accepted": false,
+          "artifact_sha256": "7a56de2668afaae42cc74c320470afcf55c712778c91e8ea5934d8af734b0332",
+          "attempt_uuid": "3af23534-b815-431c-af2d-bc7b74e9859d",
+          "envelope_sha256": "458e02d9ee84096abb5d5d10ad979321e0cbaa2a302524b4231e8e25c31af685",
+          "extra_metrics": {},
+          "failed": 7,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [],
+          "missed": [
+            "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+            "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+            "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+            "tgt_shift_v2::tgt_keep_block_traceback",
+            "tgt_shift_v2::tgt_keep_unescaped_quotes",
+            "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+            "tgt_shift_v2::tgt_parse_trailing_comma"
+          ],
+          "needs_target_verification": false,
+          "operation_id": "a75c2895344549f3aafbb73e9eb9d3d59a062b975f7c1cbe5b5f2f8b431424bf",
+          "passed": 7,
+          "patch_sha256": "5474638179d2cef4cbb53775824d42b5b5e70769bde3f05526c04cf4da735e30",
+          "predicted": [
+            "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+            "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+            "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+            "tgt_shift_v2::tgt_keep_block_traceback",
+            "tgt_shift_v2::tgt_keep_unescaped_quotes",
+            "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+            "tgt_shift_v2::tgt_parse_trailing_comma"
+          ],
+          "proposal_id": "PROP-3",
+          "proposed_at": "2026-12-08T21:51:22Z",
+          "provenance": {
+            "baseline_artifact_sha256": "f55830d54d034468f73da391b77ffa3958d7f758af6d29053aa7435b688b0a5e",
+            "baseline_ref": "rev-ff059af48597",
+            "benchmark": "tgt_shift_v2",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-5474638179d2",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-tgt",
+            "provider": "xai",
+            "run_id": "run-a1bc126d-r2"
+          },
+          "recorded_at": "2026-12-08T21:51:32Z",
+          "regressed": [],
+          "regressions_detail": [],
+          "round": 2,
+          "sample": "s1",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 14,
+          "validity": "valid",
+          "what": "Refine parse_action JSON extraction to handle unescaped inner quotes (via proper escaping of values), trailing commas, and decoy braces before think blocks; update check_completion_gate to correctly reject suboptimal feasible cases (score < bound) and cases with error tracebacks or missing deliverables per failing tests; preserve all prior robustness and exact token semantics in chunk_transport."
+        },
+        {
+          "accepted": false,
+          "artifact_sha256": "7a56de2668afaae42cc74c320470afcf55c712778c91e8ea5934d8af734b0332",
+          "attempt_uuid": "45b37fcd-0ad4-4c1b-8360-3cee7a16645c",
+          "envelope_sha256": "44ef81ca738a3d5b900c75e8846d00e0172388699763c0ab78da97bb0b50ee8a",
+          "extra_metrics": {},
+          "failed": 7,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [],
+          "missed": [
+            "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+            "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+            "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+            "tgt_shift_v2::tgt_keep_block_traceback",
+            "tgt_shift_v2::tgt_keep_unescaped_quotes",
+            "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+            "tgt_shift_v2::tgt_parse_trailing_comma"
+          ],
+          "needs_target_verification": false,
+          "operation_id": "9aa1a56dee53d3c368cebe171f46a9bcb00ebd8e37f7e46bfc96bf3e3db35a5a",
+          "passed": 7,
+          "patch_sha256": "26ebadd6374e9e9516604f986a5a86e2650c115c358815c682287f0cfe4af805",
+          "predicted": [
+            "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+            "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+            "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+            "tgt_shift_v2::tgt_keep_block_traceback",
+            "tgt_shift_v2::tgt_keep_unescaped_quotes",
+            "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+            "tgt_shift_v2::tgt_parse_trailing_comma"
+          ],
+          "proposal_id": "PROP-4",
+          "proposed_at": "2026-12-08T21:51:32Z",
+          "provenance": {
+            "baseline_artifact_sha256": "f55830d54d034468f73da391b77ffa3958d7f758af6d29053aa7435b688b0a5e",
+            "baseline_ref": "rev-ff059af48597",
+            "benchmark": "tgt_shift_v2",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-26ebadd6374e",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-tgt",
+            "provider": "xai",
+            "run_id": "run-a1bc126d-r2"
+          },
+          "recorded_at": "2026-12-08T21:51:32Z",
+          "regressed": [],
+          "regressions_detail": [],
+          "round": 2,
+          "sample": "s2",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 14,
+          "validity": "valid",
+          "what": "Refine parse_action JSON extraction to tolerate inner unescaped quotes via better regex (avoid over-escaping), improve brace balancing for decoy prefixes, fix trailing comma regex for objects; update check_completion_gate to properly reject suboptimal/traceback/notice-keyword cases per expectations while preserving feasible-suboptimal allowance."
+        },
+        {
+          "accepted": true,
+          "artifact_sha256": "f8cb6ba1d5de7bc147446f905cc90c353556282354b04a2912246b809aec6004",
+          "attempt_uuid": "fd3c7683-4790-4217-a257-4d09b047a3ae",
+          "envelope_sha256": "10b074d3ef1f1497855a77c3fc94add1355ebfeb8c96d9af3cf68c86a28e80c4",
+          "extra_metrics": {},
+          "failed": 6,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [
+            "tgt_shift_v2::tgt_parse_trailing_comma"
+          ],
+          "missed": [
+            "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+            "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+            "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+            "tgt_shift_v2::tgt_keep_block_traceback",
+            "tgt_shift_v2::tgt_keep_unescaped_quotes",
+            "tgt_shift_v2::tgt_parse_think_block_decoy_braces"
+          ],
+          "needs_target_verification": false,
+          "operation_id": "a3a667a06512d86ca5af0690e4303117e5d402da9b1d3de44b310b851b093eea",
+          "passed": 8,
+          "patch_sha256": "e1f85ceb56394451aab32fbbc9c2e2bc28c76ed8931e4a690d23c91841edd8ab",
+          "predicted": [
+            "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+            "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+            "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+            "tgt_shift_v2::tgt_keep_block_traceback",
+            "tgt_shift_v2::tgt_keep_unescaped_quotes",
+            "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+            "tgt_shift_v2::tgt_parse_trailing_comma"
+          ],
+          "proposal_id": "PROP-5",
+          "proposed_at": "2026-12-08T21:51:45Z",
+          "provenance": {
+            "baseline_artifact_sha256": "f55830d54d034468f73da391b77ffa3958d7f758af6d29053aa7435b688b0a5e",
+            "baseline_ref": "rev-ff059af48597",
+            "benchmark": "tgt_shift_v2",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-e1f85ceb5639",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-tgt",
+            "provider": "xai",
+            "run_id": "run-a1bc126d-r3"
+          },
+          "recorded_at": "2026-12-08T21:51:55Z",
+          "regressed": [],
+          "regressions_detail": [],
+          "round": 3,
+          "sample": "s1",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 14,
+          "validity": "valid",
+          "what": "Refine parse_action JSON extraction to handle unescaped inner quotes (via proper escaping of values), trailing commas, and decoy braces before think stripping; update check_completion_gate to correctly reject suboptimal feasible cases, missing deliverables, voice blocks, and tracebacks by tightening error/keyword detection and bound logic without regressing allowed completes."
+        },
+        {
+          "accepted": false,
+          "artifact_sha256": "7a56de2668afaae42cc74c320470afcf55c712778c91e8ea5934d8af734b0332",
+          "attempt_uuid": "d2323273-bbee-4497-b839-e2e24e7efb27",
+          "envelope_sha256": "12b1f21d88321b439292c0534e8fb76f0643cfed2c2941993a4c87054cfe3761",
+          "extra_metrics": {},
+          "failed": 7,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [],
+          "missed": [
+            "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+            "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+            "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+            "tgt_shift_v2::tgt_keep_block_traceback",
+            "tgt_shift_v2::tgt_keep_unescaped_quotes",
+            "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+            "tgt_shift_v2::tgt_parse_trailing_comma"
+          ],
+          "needs_target_verification": false,
+          "operation_id": "44861ad9ba57cc82c7f2a8c4660443c6ed8881ea2495984c08ffc91e8187ad04",
+          "passed": 7,
+          "patch_sha256": "bdcb08cd1e7af35d1e0cf7a5ac0438f5cc0d23f71ebbf7421cd6a2b908f5856b",
+          "predicted": [
+            "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+            "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+            "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+            "tgt_shift_v2::tgt_keep_block_traceback",
+            "tgt_shift_v2::tgt_keep_unescaped_quotes",
+            "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+            "tgt_shift_v2::tgt_parse_trailing_comma"
+          ],
+          "proposal_id": "PROP-6",
+          "proposed_at": "2026-12-08T21:51:55Z",
+          "provenance": {
+            "baseline_artifact_sha256": "f55830d54d034468f73da391b77ffa3958d7f758af6d29053aa7435b688b0a5e",
+            "baseline_ref": "rev-ff059af48597",
+            "benchmark": "tgt_shift_v2",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-bdcb08cd1e7a",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-tgt",
+            "provider": "xai",
+            "run_id": "run-a1bc126d-r3"
+          },
+          "recorded_at": "2026-12-08T21:51:55Z",
+          "regressed": [],
+          "regressions_detail": [],
+          "round": 3,
+          "sample": "s2",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 14,
+          "validity": "valid",
+          "what": "Refine parse_action JSON extraction (tolerate leading noise after think removal, improve trailing comma removal for object-end, fix unescaped quote normalization to only target interior values, add lenient fallback with json.JSONDecoder(strict=False)); update check_completion_gate to correctly reject suboptimal feasible (score<bound) and specific notice-keyword cases while allowing registered deliverables and true task_complete."
+        }
+      ],
+      "id": "P1",
+      "name": "brittle_json_and_chunk_gate",
+      "normalized_name": "brittle_json_and_chunk_gate",
+      "opened_at": "2026-12-08T21:50:46Z",
+      "opened_round": 1
+    },
+    {
+      "attempts": [
+        {
+          "accepted": false,
+          "artifact_sha256": "fb4ed44ed4f064a7ac0f64da21f4b765b6ceb0153d847acf728523dbb70aa67e",
+          "attempt_uuid": "77548535-1013-478e-b0cd-29ad79823ec3",
+          "carried_from_ledger_id": "f8056563-49bc-497d-886d-cc14bddcb9ea",
+          "envelope_sha256": "4af0e8ec5ccf25afe2d7fef9a1611b5d44872c7ac841346baab7efe20276fb35",
+          "extra_metrics": {},
+          "failed": 3,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [
+            "src_execution_v1::src_gate_allow_clean_execution",
+            "src_execution_v1::src_gate_never_deadlock_after_3"
+          ],
+          "missed": [
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "needs_target_verification": true,
+          "operation_id": "5e49205043fae7450af7cfc7d67a0563b8eab89cdd1211dfa9a78e789c935d77",
+          "passed": 7,
+          "patch_sha256": "1c0e2b09358706b4e3627d548e87efe12a6d72c7e2c22d4459ef9e14c4861284",
+          "predicted": [
+            "src_execution_v1::src_gate_allow_clean_execution",
+            "src_execution_v1::src_gate_never_deadlock_after_3",
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "proposal_id": "PROP-3",
+          "proposed_at": "2026-12-08T21:50:24Z",
+          "provenance": {
+            "baseline_artifact_sha256": "ef990ccf51d95d109af9df80b78a8483cdf2c7f253b3a13f81f8c0ddfc9c4a60",
+            "baseline_ref": "rev-8bdcc875336a",
+            "benchmark": "src_execution_v1",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-1c0e2b093587",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-src",
+            "provider": "xai",
+            "run_id": "run-f8056563-r2"
+          },
+          "recorded_at": "2026-12-08T21:50:30Z",
+          "regressed": [
+            "src_execution_v1::src_gate_block_traceback:case",
+            "src_execution_v1::src_gate_block_zero_commands:case"
+          ],
+          "regressions_detail": [
+            {
+              "case": "src_gate_block_zero_commands",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            },
+            {
+              "case": "src_gate_block_traceback",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            }
+          ],
+          "round": 2,
+          "sample": "s1",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 10,
+          "validity": "valid",
+          "what": "Fixed parse_action to properly handle unescaped inner double-quotes by using a more robust regex+JSON extraction that avoids breaking on literal quotes; updated check_completion_gate to correctly detect successful pytest runs (via exit_code==0 or 'passed' in output) instead of only counting tool-role entries, and to allow completion when task_complete=true even with low consecutive_rejections or minor assertion noise, preventing false 'No commands executed' blocks."
+        },
+        {
+          "accepted": false,
+          "artifact_sha256": "e33184cc6719e4d4cb7d96814cdefcc844014c203a4ed31e0869be378ca3739a",
+          "attempt_uuid": "4ca1490d-7383-4232-8ce0-3cec94386be1",
+          "carried_from_ledger_id": "f8056563-49bc-497d-886d-cc14bddcb9ea",
+          "envelope_sha256": "5db00c188f11bd098f0e60d5bb41e4f5c4e90dbc54ba7e55457681a0139299d1",
+          "extra_metrics": {},
+          "failed": 4,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [
+            "src_execution_v1::src_gate_allow_clean_execution",
+            "src_execution_v1::src_gate_never_deadlock_after_3"
+          ],
+          "missed": [
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "needs_target_verification": true,
+          "operation_id": "9cf98778a8d548e1f4941c6c982b7b83bdecdf18968694d60acf1340ec717661",
+          "passed": 6,
+          "patch_sha256": "88d58679299eb51be34926b50571ae997fa69c995abca93fd891cbaa46030cf8",
+          "predicted": [
+            "src_execution_v1::src_gate_allow_clean_execution",
+            "src_execution_v1::src_gate_never_deadlock_after_3",
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "proposal_id": "PROP-5",
+          "proposed_at": "2026-12-08T21:50:37Z",
+          "provenance": {
+            "baseline_artifact_sha256": "ef990ccf51d95d109af9df80b78a8483cdf2c7f253b3a13f81f8c0ddfc9c4a60",
+            "baseline_ref": "rev-8bdcc875336a",
+            "benchmark": "src_execution_v1",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-88d58679299e",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-src",
+            "provider": "xai",
+            "run_id": "run-f8056563-r3"
+          },
+          "recorded_at": "2026-12-08T21:50:46Z",
+          "regressed": [
+            "src_execution_v1::src_gate_block_parse_error:case",
+            "src_execution_v1::src_gate_block_traceback:case",
+            "src_execution_v1::src_gate_block_zero_commands:case"
+          ],
+          "regressions_detail": [
+            {
+              "case": "src_gate_block_parse_error",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            },
+            {
+              "case": "src_gate_block_zero_commands",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            },
+            {
+              "case": "src_gate_block_traceback",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            }
+          ],
+          "round": 3,
+          "sample": "s1",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 10,
+          "validity": "valid",
+          "what": "Refined parse_action regex to capture JSON with inner unescaped double-quotes (non-greedy + better quote handling before loads); updated check_completion_gate to allow clean pytest executions (exit_code==0 or 'passed' keyword) even with task_complete, and to permit completion after 3 rejections if task_complete=true or recent output shows success, avoiding 'No commands executed' on valid pytest runs."
+        }
+      ],
+      "id": "P2",
+      "name": "gate_logic_overly_strict_and_parse_quotes",
+      "normalized_name": "gate_logic_overly_strict_and_parse_quotes",
+      "opened_at": "2026-12-08T21:50:46Z",
+      "opened_round": 2
+    },
+    {
+      "attempts": [
+        {
+          "accepted": false,
+          "artifact_sha256": "e33184cc6719e4d4cb7d96814cdefcc844014c203a4ed31e0869be378ca3739a",
+          "attempt_uuid": "caca8342-dd80-4e8c-b31a-18a3b3d779ab",
+          "carried_from_ledger_id": "f8056563-49bc-497d-886d-cc14bddcb9ea",
+          "envelope_sha256": "3a6e3c1a4e4add97d007f7486be106925b19bf4c9adb7e399c6713cea078a314",
+          "extra_metrics": {},
+          "failed": 4,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [
+            "src_execution_v1::src_gate_allow_clean_execution",
+            "src_execution_v1::src_gate_never_deadlock_after_3"
+          ],
+          "missed": [
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "needs_target_verification": true,
+          "operation_id": "df3f72f83d50b1abb15af4bf4ec111c32ddba4486746d45cfc78ed93f4303f31",
+          "passed": 6,
+          "patch_sha256": "999a8d791cdfbfbf96a19c3a311a837ef7067be3bdb3a72d6339a1c48c2032a6",
+          "predicted": [
+            "src_execution_v1::src_gate_allow_clean_execution",
+            "src_execution_v1::src_gate_never_deadlock_after_3",
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "proposal_id": "PROP-4",
+          "proposed_at": "2026-12-08T21:50:30Z",
+          "provenance": {
+            "baseline_artifact_sha256": "ef990ccf51d95d109af9df80b78a8483cdf2c7f253b3a13f81f8c0ddfc9c4a60",
+            "baseline_ref": "rev-8bdcc875336a",
+            "benchmark": "src_execution_v1",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-999a8d791cdf",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-src",
+            "provider": "xai",
+            "run_id": "run-f8056563-r2"
+          },
+          "recorded_at": "2026-12-08T21:50:30Z",
+          "regressed": [
+            "src_execution_v1::src_gate_block_parse_error:case",
+            "src_execution_v1::src_gate_block_traceback:case",
+            "src_execution_v1::src_gate_block_zero_commands:case"
+          ],
+          "regressions_detail": [
+            {
+              "case": "src_gate_block_parse_error",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            },
+            {
+              "case": "src_gate_block_zero_commands",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            },
+            {
+              "case": "src_gate_block_traceback",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            }
+          ],
+          "round": 2,
+          "sample": "s2",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 10,
+          "validity": "valid",
+          "what": "Fixed parse_action to properly handle unescaped inner double-quotes via regex extraction of first JSON object then json.loads (no broken unescape). Updated check_completion_gate to allow clean executions (exit_code==0 or task_complete) and avoid deadlock after 3 rejections by checking consecutive_rejections only blocks on persistent errors, not clean pytest runs; removed overly strict cmd_count==0 block when task_complete=true."
+        },
+        {
+          "accepted": false,
+          "artifact_sha256": "e33184cc6719e4d4cb7d96814cdefcc844014c203a4ed31e0869be378ca3739a",
+          "attempt_uuid": "e1aa0b06-93c9-4b3a-b375-6ca18b8ca10b",
+          "carried_from_ledger_id": "f8056563-49bc-497d-886d-cc14bddcb9ea",
+          "envelope_sha256": "3f2563810f01e880ca71da15d5587609aeea130150ea7a8b6113febceba3afe4",
+          "extra_metrics": {},
+          "failed": 4,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [
+            "src_execution_v1::src_gate_allow_clean_execution",
+            "src_execution_v1::src_gate_never_deadlock_after_3"
+          ],
+          "missed": [
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "needs_target_verification": true,
+          "operation_id": "6dcdf9c7216bb12bb5ec4eec0109ea9963e1f1708290aa130ce41b930926984a",
+          "passed": 6,
+          "patch_sha256": "4176da6cdf470beece530a5dfe19a25d48a47935b15368c1f122b86eca0971e8",
+          "predicted": [
+            "src_execution_v1::src_gate_allow_clean_execution",
+            "src_execution_v1::src_gate_never_deadlock_after_3",
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "proposal_id": "PROP-6",
+          "proposed_at": "2026-12-08T21:50:46Z",
+          "provenance": {
+            "baseline_artifact_sha256": "ef990ccf51d95d109af9df80b78a8483cdf2c7f253b3a13f81f8c0ddfc9c4a60",
+            "baseline_ref": "rev-8bdcc875336a",
+            "benchmark": "src_execution_v1",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-4176da6cdf47",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-src",
+            "provider": "xai",
+            "run_id": "run-f8056563-r3"
+          },
+          "recorded_at": "2026-12-08T21:50:46Z",
+          "regressed": [
+            "src_execution_v1::src_gate_block_parse_error:case",
+            "src_execution_v1::src_gate_block_traceback:case",
+            "src_execution_v1::src_gate_block_zero_commands:case"
+          ],
+          "regressions_detail": [
+            {
+              "case": "src_gate_block_parse_error",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            },
+            {
+              "case": "src_gate_block_zero_commands",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            },
+            {
+              "case": "src_gate_block_traceback",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            }
+          ],
+          "round": 3,
+          "sample": "s2",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 10,
+          "validity": "valid",
+          "what": "Updated parse_action to use more robust regex that handles escaped inner quotes without breaking JSON structure (improved unescape and fallback); revised check_completion_gate to allow clean pytest executions (exit_code==0 or 'passed' in output) even with task_complete, and to permit completion after consecutive_rejections>=3 when task_complete=true or recent clean run, avoiding 'No commands executed' false blocks while preserving error/traceback gates."
+        }
+      ],
+      "id": "P3",
+      "name": "gate_logic_and_parse_quotes",
+      "normalized_name": "gate_logic_and_parse_quotes",
+      "opened_at": "2026-12-08T21:50:46Z",
+      "opened_round": 2
+    }
+  ],
+  "public_safe": true,
+  "schema": "sim.ledger.v1",
+  "store_revision": 7
+}

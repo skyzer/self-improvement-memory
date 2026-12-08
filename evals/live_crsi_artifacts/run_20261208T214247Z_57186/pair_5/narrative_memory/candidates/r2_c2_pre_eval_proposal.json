@@ -1,0 +1,18 @@
+{
+  "baseline_ref": "rev-351e9b99c55f",
+  "candidate_ref": "rev-f19bff2ee127",
+  "code_sha256": "f19bff2ee1276a844df070cce7a17533ca483b77dd872ed7b683eaa9f86be8e5",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_block_traceback",
+    "tgt_parse_think_block_decoy_braces",
+    "tgt_gate_feasible_suboptimal_rejects_once",
+    "tgt_gate_missing_registered_deliverable",
+    "tgt_gate_voice_block_while_caller_speaking"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": null,
+  "round": 2,
+  "sample": "s2",
+  "what": "Refined parse_action regex to robustly extract first valid JSON object (better decoy/think/brace handling, no extra data); fixed unescape to preserve inner quotes (e.g. grep \"error\"); updated check_completion_gate to properly detect tracebacks, enforce suboptimal rejection notices, missing deliverables, and voice blocks via keyword checks on history+proposal."
+}

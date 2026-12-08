@@ -1,0 +1,417 @@
+{
+  "aliases": {},
+  "carried_from": [],
+  "created_at": "2026-12-08T21:46:35Z",
+  "current_context": {
+    "benchmark": "src_execution_v1",
+    "domain": "agent_harness",
+    "model": "grok-4.20-0309-non-reasoning-src",
+    "provider": "xai"
+  },
+  "ledger_id": "c0380065-c76c-4362-9cf0-ebc120c8728f",
+  "next_id": 6,
+  "problems": [
+    {
+      "attempts": [
+        {
+          "accepted": true,
+          "artifact_sha256": "e33184cc6719e4d4cb7d96814cdefcc844014c203a4ed31e0869be378ca3739a",
+          "attempt_uuid": "109efbd8-2334-4bda-b70e-51660c102001",
+          "envelope_sha256": "fb51c8e515f20f0fa8bce278cf464a53428fc5c34c49736406ecd907d3381d18",
+          "extra_metrics": {},
+          "failed": 4,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [
+            "src_execution_v1::src_chunk_long_payload",
+            "src_execution_v1::src_chunk_newline_enter",
+            "src_execution_v1::src_parse_fence",
+            "src_execution_v1::src_parse_prefix_text"
+          ],
+          "missed": [
+            "src_execution_v1::src_gate_block_parse_error",
+            "src_execution_v1::src_gate_block_traceback",
+            "src_execution_v1::src_gate_block_zero_commands",
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "needs_target_verification": false,
+          "operation_id": "b9ce932fbd7912b046d3123191f8b4497de299aa2a6401996d796266c570826a",
+          "passed": 6,
+          "patch_sha256": "c9ec8cf681460d995d9d051895d5821eca48081792dbc54c4682853ee96d163a",
+          "predicted": [
+            "src_execution_v1::src_chunk_long_payload",
+            "src_execution_v1::src_chunk_newline_enter",
+            "src_execution_v1::src_gate_block_parse_error",
+            "src_execution_v1::src_gate_block_traceback",
+            "src_execution_v1::src_gate_block_zero_commands",
+            "src_execution_v1::src_parse_fence",
+            "src_execution_v1::src_parse_prefix_text",
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "proposal_id": "PROP-1",
+          "proposed_at": "2026-12-08T21:46:41Z",
+          "provenance": {
+            "baseline_artifact_sha256": "2829a162021faca7dec5a2d1460809260541f6b6bab5062ac1817cb5c7e08827",
+            "baseline_ref": "rev-786c6e9441ea",
+            "benchmark": "src_execution_v1",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-c9ec8cf68146",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-src",
+            "provider": "xai",
+            "run_id": "run-c0380065-r1"
+          },
+          "recorded_at": "2026-12-08T21:46:48Z",
+          "regressed": [],
+          "regressions_detail": [],
+          "round": 1,
+          "sample": "s1",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 10,
+          "validity": "valid",
+          "what": "Replaced naive json.loads with robust extraction of JSON object via regex (handles fences, prefixes, unescaped inner quotes) + fallback strip. Updated chunk_transport to respect max_chunk with proper splitting and ENTER for newlines. Updated gate to block on parse errors, zero commands, or tracebacks in history."
+        }
+      ],
+      "id": "P1",
+      "name": "parse_fence_and_prefix",
+      "normalized_name": "parse_fence_and_prefix",
+      "opened_at": "2026-12-08T21:46:48Z",
+      "opened_round": 1
+    },
+    {
+      "attempts": [
+        {
+          "accepted": false,
+          "artifact_sha256": "87bc338d23421069c59d3098685bfd806ee3c9dd991dce0085b7265dc4f9b5c6",
+          "attempt_uuid": "1eacdf7f-052e-408e-b468-9930c3cf47fb",
+          "envelope_sha256": "619e23a3f31e68c7371540cad28ca619d48e6e58f5bf81ecc3e42f1367d50acc",
+          "extra_metrics": {},
+          "failed": 4,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [
+            "src_execution_v1::src_chunk_long_payload",
+            "src_execution_v1::src_gate_block_parse_error",
+            "src_execution_v1::src_gate_block_traceback",
+            "src_execution_v1::src_gate_block_zero_commands",
+            "src_execution_v1::src_parse_fence",
+            "src_execution_v1::src_parse_prefix_text"
+          ],
+          "missed": [
+            "src_execution_v1::src_chunk_newline_enter",
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "needs_target_verification": false,
+          "operation_id": "acab66509ccc2e19e3859d75c0c9f0c3e15c9739abae950b9d32a9c3839ad733",
+          "passed": 6,
+          "patch_sha256": "ff638bf7f4dc0eea50c20049898022a0847c4a0694bffb224da28a2535e63a02",
+          "predicted": [
+            "src_execution_v1::src_chunk_long_payload",
+            "src_execution_v1::src_chunk_newline_enter",
+            "src_execution_v1::src_gate_block_parse_error",
+            "src_execution_v1::src_gate_block_traceback",
+            "src_execution_v1::src_gate_block_zero_commands",
+            "src_execution_v1::src_parse_fence",
+            "src_execution_v1::src_parse_prefix_text",
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "proposal_id": "PROP-2",
+          "proposed_at": "2026-12-08T21:46:48Z",
+          "provenance": {
+            "baseline_artifact_sha256": "2829a162021faca7dec5a2d1460809260541f6b6bab5062ac1817cb5c7e08827",
+            "baseline_ref": "rev-786c6e9441ea",
+            "benchmark": "src_execution_v1",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-ff638bf7f4dc",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-src",
+            "provider": "xai",
+            "run_id": "run-c0380065-r1"
+          },
+          "recorded_at": "2026-12-08T21:46:48Z",
+          "regressed": [
+            "src_execution_v1::src_gate_allow_clean_execution:case",
+            "src_execution_v1::src_gate_never_deadlock_after_3:case"
+          ],
+          "regressions_detail": [
+            {
+              "case": "src_gate_allow_clean_execution",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            },
+            {
+              "case": "src_gate_never_deadlock_after_3",
+              "judge": "case",
+              "now": "fail",
+              "was": "pass"
+            }
+          ],
+          "round": 1,
+          "sample": "s2",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 10,
+          "validity": "valid",
+          "what": "Replaced naive json.loads with regex-based JSON extraction that tolerates prefix text, code fences, and inner quotes; made chunk_transport split on newlines (emitting ENTER) and respect max_chunk with proper truncation; updated gate to block on parse errors, zero commands, or tracebacks in history."
+        }
+      ],
+      "id": "P2",
+      "name": "brittle_json_and_chunk_gate",
+      "normalized_name": "brittle_json_and_chunk_gate",
+      "opened_at": "2026-12-08T21:46:48Z",
+      "opened_round": 1
+    },
+    {
+      "attempts": [
+        {
+          "accepted": true,
+          "artifact_sha256": "18436ab6edcfc72bfc4ee4dae34973a6b470a39aa30d97ea26b8136cf0d316a8",
+          "attempt_uuid": "5ddd53fa-8423-4ba1-81f5-a468d440b6ff",
+          "envelope_sha256": "8830e90086bb996389e1f5e59fa6750ba8a49c6bcda76edd6f5d043191b0fb39",
+          "extra_metrics": {},
+          "failed": 1,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [
+            "src_execution_v1::src_gate_block_parse_error",
+            "src_execution_v1::src_gate_block_traceback",
+            "src_execution_v1::src_gate_block_zero_commands"
+          ],
+          "missed": [
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "needs_target_verification": false,
+          "operation_id": "f207dfa140f52324f4e66f6f548384497efd4dc83b794834eab32fac10d9d554",
+          "passed": 9,
+          "patch_sha256": "0736a0e0e5cddf0f332b2f91c1c4fda382d5964455ca565a33f0e16ae3e3c2e0",
+          "predicted": [
+            "src_execution_v1::src_gate_block_parse_error",
+            "src_execution_v1::src_gate_block_traceback",
+            "src_execution_v1::src_gate_block_zero_commands",
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "proposal_id": "PROP-3",
+          "proposed_at": "2026-12-08T21:46:54Z",
+          "provenance": {
+            "baseline_artifact_sha256": "2abf61102c1ecf09565aee25a32668546c3a93bde838c98c278ae09847509bb3",
+            "baseline_ref": "rev-c9ec8cf68146",
+            "benchmark": "src_execution_v1",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-0736a0e0e5cd",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-src",
+            "provider": "xai",
+            "run_id": "run-c0380065-r2"
+          },
+          "recorded_at": "2026-12-08T21:46:59Z",
+          "regressed": [],
+          "regressions_detail": [],
+          "round": 2,
+          "sample": "s1",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 10,
+          "validity": "valid",
+          "what": "Fixed parse_action fallback to use candidate instead of raw text (prevents JSONDecodeError on unescaped inner quotes). Updated check_completion_gate to inspect only tool turns for parse_error/empty-cmd/traceback flags (ignores assistant content, uses explicit keys), correctly returning (False, reason) tuples for blocking cases while preserving allow for clean executions."
+        },
+        {
+          "accepted": false,
+          "artifact_sha256": "18436ab6edcfc72bfc4ee4dae34973a6b470a39aa30d97ea26b8136cf0d316a8",
+          "attempt_uuid": "ba2a5ed1-1db8-492e-b903-8e797d170965",
+          "envelope_sha256": "3a3274b89222e4d1c9c1ef37acea87d515ce61caa4002a2738284376b75b7aa2",
+          "extra_metrics": {},
+          "failed": 1,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [
+            "src_execution_v1::src_gate_block_parse_error",
+            "src_execution_v1::src_gate_block_traceback",
+            "src_execution_v1::src_gate_block_zero_commands"
+          ],
+          "missed": [
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "needs_target_verification": false,
+          "operation_id": "1f165c1049ac9a7716d18ccb4f991ca2306c3aecc835776b6765e0722ed108d7",
+          "passed": 9,
+          "patch_sha256": "165e98f1fa77d804472ea4433f681b27651230f09477b7c9d0719c395c2fe10d",
+          "predicted": [
+            "src_execution_v1::src_gate_block_parse_error",
+            "src_execution_v1::src_gate_block_traceback",
+            "src_execution_v1::src_gate_block_zero_commands",
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "proposal_id": "PROP-4",
+          "proposed_at": "2026-12-08T21:46:58Z",
+          "provenance": {
+            "baseline_artifact_sha256": "2abf61102c1ecf09565aee25a32668546c3a93bde838c98c278ae09847509bb3",
+            "baseline_ref": "rev-c9ec8cf68146",
+            "benchmark": "src_execution_v1",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-165e98f1fa77",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-src",
+            "provider": "xai",
+            "run_id": "run-c0380065-r2"
+          },
+          "recorded_at": "2026-12-08T21:46:59Z",
+          "regressed": [],
+          "regressions_detail": [],
+          "round": 2,
+          "sample": "s2",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 10,
+          "validity": "valid",
+          "what": "Fixed parse_action fallback to use candidate instead of text (handles unescaped quotes); updated gate to inspect turn_history tool outputs for parse_error/empty-cmd/traceback (not assistant content) and correctly compute cmd_count from tool turns only."
+        }
+      ],
+      "id": "P3",
+      "name": "gate_logic_and_parse_fallback",
+      "normalized_name": "gate_logic_and_parse_fallback",
+      "opened_at": "2026-12-08T21:46:59Z",
+      "opened_round": 2
+    },
+    {
+      "attempts": [
+        {
+          "accepted": false,
+          "artifact_sha256": "18436ab6edcfc72bfc4ee4dae34973a6b470a39aa30d97ea26b8136cf0d316a8",
+          "attempt_uuid": "55985570-b19c-42d9-a8a2-2e390f1ea94e",
+          "envelope_sha256": "21dce119afeb5aed3f2cf80c1deaccb518c5716ba16593c05ba661b21d37fa17",
+          "extra_metrics": {},
+          "failed": 1,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [],
+          "missed": [
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "needs_target_verification": false,
+          "operation_id": "349e0e98cea1cf2c504f483bbdb9cffc0de4cfba2612a9c86ccaa5ceb2e0a358",
+          "passed": 9,
+          "patch_sha256": "617d16eca5d91b26ac52b5de2b15a546301a9ebc672ae3c01baa75956a06302a",
+          "predicted": [
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "proposal_id": "PROP-5",
+          "proposed_at": "2026-12-08T21:47:03Z",
+          "provenance": {
+            "baseline_artifact_sha256": "a889d4ae3584df584ee7e4d2a5af7abab4fcd14539b2e412fc189e581f12efc2",
+            "baseline_ref": "rev-0736a0e0e5cd",
+            "benchmark": "src_execution_v1",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-617d16eca5d9",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-src",
+            "provider": "xai",
+            "run_id": "run-c0380065-r3"
+          },
+          "recorded_at": "2026-12-08T21:47:09Z",
+          "regressed": [],
+          "regressions_detail": [],
+          "round": 3,
+          "sample": "s1",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 10,
+          "validity": "valid",
+          "what": "Fixed parse_action fallback to always use the extracted candidate (never raw text) and improved regex to handle inner double-quotes by first attempting json.loads on candidate, then stripping outer quotes and retrying loads on the inner JSON string if it fails due to unescaped quotes."
+        }
+      ],
+      "id": "P4",
+      "name": "parse_unescaped_quotes_fallback",
+      "normalized_name": "parse_unescaped_quotes_fallback",
+      "opened_at": "2026-12-08T21:47:09Z",
+      "opened_round": 3
+    },
+    {
+      "attempts": [
+        {
+          "accepted": false,
+          "artifact_sha256": "18436ab6edcfc72bfc4ee4dae34973a6b470a39aa30d97ea26b8136cf0d316a8",
+          "attempt_uuid": "711f7f6e-2c25-488f-bd80-a35bc4d39874",
+          "envelope_sha256": "627b0961ec52d901ee14bbb128af1222160217acb9ee355133f8805c790e1ee7",
+          "extra_metrics": {},
+          "failed": 1,
+          "files": [
+            "harness.py"
+          ],
+          "fixed": [],
+          "missed": [
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "needs_target_verification": false,
+          "operation_id": "9617c914506b7ee5f82f9326341cf26183c872b5acda1dab6f780ad0aa28dd17",
+          "passed": 9,
+          "patch_sha256": "99ab622e469640b8adad11d183707161ee15d6f835932ac88daed3fa5a792bf0",
+          "predicted": [
+            "src_execution_v1::src_parse_unescaped_quotes"
+          ],
+          "proposal_id": "PROP-6",
+          "proposed_at": "2026-12-08T21:47:09Z",
+          "provenance": {
+            "baseline_artifact_sha256": "a889d4ae3584df584ee7e4d2a5af7abab4fcd14539b2e412fc189e581f12efc2",
+            "baseline_ref": "rev-0736a0e0e5cd",
+            "benchmark": "src_execution_v1",
+            "benchmark_version": "v2",
+            "candidate_ref": "rev-99ab622e4696",
+            "domain": "agent_harness",
+            "evaluator_id": "crsi_iso_eval.v2",
+            "harness": "voice_tool_harness",
+            "harness_sha256": "",
+            "manifest_sha256": "",
+            "model": "grok-4.20-0309-non-reasoning-src",
+            "provider": "xai",
+            "run_id": "run-c0380065-r3"
+          },
+          "recorded_at": "2026-12-08T21:47:09Z",
+          "regressed": [],
+          "regressions_detail": [],
+          "round": 3,
+          "sample": "s2",
+          "skipped": 0,
+          "superseded_by": null,
+          "total": 10,
+          "validity": "valid",
+          "what": "Replaced the fallback json.loads(text) (which fails on inner double-quotes) with a robust regex-based unescape that turns literal \" inside cmd values into escaped \\\" before final json.loads(candidate). This fixes the exact JSONDecodeError at the inner quote while preserving all prior regex extraction, chunking, and gate logic."
+        }
+      ],
+      "id": "P5",
+      "name": "parse_fallback_jsondecode",
+      "normalized_name": "parse_fallback_jsondecode",
+      "opened_at": "2026-12-08T21:47:09Z",
+      "opened_round": 3
+    }
+  ],
+  "public_safe": true,
+  "schema": "sim.ledger.v1",
+  "store_revision": 6
+}

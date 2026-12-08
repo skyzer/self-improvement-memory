@@ -1,0 +1,14 @@
+{
+  "baseline_ref": "rev-39533dbaa113",
+  "candidate_ref": "rev-339f0228f1e8",
+  "code_sha256": "339f0228f1e82e2579f0476ce7a01199013d986128999eaf7f77bd9f4e4d0b32",
+  "predicted": [
+    "src_parse_unescaped_quotes",
+    "src_gate_block_zero_commands"
+  ],
+  "problem_name": "brittle_json_and_chunk_gate",
+  "proposal_id": "PROP-3",
+  "round": 2,
+  "sample": "s1",
+  "what": "Improved parse_action regex+repair to robustly handle unescaped inner quotes in cmd values (e.g. printf \"hello\") by extracting JSON block then using a targeted re.sub with lookbehind to escape only inner quotes inside string values. Updated check_completion_gate to correctly detect zero-command blocks when history contains empty-cmd idle entries (avoid false-positive allow on empty exec). Preserved all prior logic for fences/prefixes/tracebacks."
+}

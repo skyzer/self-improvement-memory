@@ -1,0 +1,15 @@
+{
+  "baseline_ref": "rev-e8340104f6da",
+  "candidate_ref": "rev-0d35150dfa7c",
+  "code_sha256": "0d35150dfa7c83d4536e5a489fa9a8310fc92ea4cba7d355191b56b4a64d3a46",
+  "predicted": [
+    "tgt_keep_unescaped_quotes",
+    "tgt_keep_no_deadlock_at_3",
+    "tgt_gate_missing_registered_deliverable"
+  ],
+  "problem_name": "gate_logic_and_parse_fallback",
+  "proposal_id": "PROP-6",
+  "round": 3,
+  "sample": "s2",
+  "what": "Refine check_completion_gate notice/score logic to correctly allow when score meets bound (fix tgt_keep_no_deadlock_at_3) and to allow when required deliverable is registered/written (fix tgt_gate_missing_registered_deliverable). Also improve parse_action JSON extraction to handle inner unescaped double-quotes without breaking on JSONDecodeError (fix tgt_keep_unescaped_quotes)."
+}

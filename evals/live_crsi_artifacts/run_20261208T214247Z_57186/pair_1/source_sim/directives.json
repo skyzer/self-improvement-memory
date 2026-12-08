@@ -1,0 +1,7 @@
+{
+  "directives": [],
+  "max_active": 80,
+  "next_directive_id": 1,
+  "schema": "sim.directives.v1",
+  "store_revision": 0
+}

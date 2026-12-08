@@ -1,0 +1,260 @@
+{
+  "next_proposal_id": 7,
+  "proposals": {
+    "PROP-1": {
+      "attempt_uuid": "b21153cc-ac99-4055-bda4-397996ca854f",
+      "baseline_ref": "rev-de58af9eedee",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-0e68e40465af",
+      "envelope_sha256": "f70b5593913f5e0b54ea731f4bb7033ee5f120ac6c63a21bc03e89dbaf1ea210",
+      "evaluated_at": "2026-12-08T21:43:44Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "9d43872620ef7a6f7fa6a1817ba9feff4134ba1e4d857bd890c36f4cdc143f70",
+      "ledger_id": "dc2ccc68-1244-4efe-96e3-fd5b9ed83e5e",
+      "patch_sha256": "0e68e40465af073fe44638dada126b984096afd67039032b9261a52b1284eaeb",
+      "predicted": [
+        "tgt_shift_v2::tgt_chunk_caret_c",
+        "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+        "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+        "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+        "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+        "tgt_shift_v2::tgt_keep_long_chunk",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes",
+        "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+        "tgt_shift_v2::tgt_parse_trailing_comma"
+      ],
+      "problem_id": "P1",
+      "problem_name": "brittle_json_and_chunk_gate",
+      "proposal_id": "PROP-1",
+      "proposed_at": "2026-12-08T21:43:34Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 1,
+      "run_id": "run-dc2ccc68-r1",
+      "sample": "s1",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Replaced brittle regex+loads with robust json5-like parser (strip think blocks, fix trailing commas, unescape inner quotes, handle extra data). Updated chunk_transport to normalize control sequences (CTRL+C, ^C, CRLF) and fix long-chunk ENTER logic. Extended check_completion_gate with keyword-based rejection for suboptimal/voice/missing-deliverable cases while preserving prior safeguards."
+    },
+    "PROP-2": {
+      "attempt_uuid": "93827de1-3315-47df-a989-7de25e14945f",
+      "baseline_ref": "rev-de58af9eedee",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-1b14a73b4efc",
+      "envelope_sha256": "bb65e7dba3b231fa24e2b76f7f2414592ea2bdced9c88c2d16eb3f1e59769b02",
+      "evaluated_at": "2026-12-08T21:43:44Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "0451817eee1047c569e985c4333d20d258f5f4b9aa61b8094423bba6fec038cc",
+      "ledger_id": "dc2ccc68-1244-4efe-96e3-fd5b9ed83e5e",
+      "patch_sha256": "1b14a73b4efc3a73edb2e35f75bca4073abd9efc880596c493e4b67be78dad86",
+      "predicted": [
+        "tgt_shift_v2::tgt_chunk_caret_c",
+        "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+        "tgt_shift_v2::tgt_gate_feasible_suboptimal_rejects_once",
+        "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+        "tgt_shift_v2::tgt_keep_long_chunk",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes",
+        "tgt_shift_v2::tgt_parse_think_block_decoy_braces",
+        "tgt_shift_v2::tgt_parse_trailing_comma"
+      ],
+      "problem_id": "P1",
+      "problem_name": "brittle_json_and_chunk_gate",
+      "proposal_id": "PROP-2",
+      "proposed_at": "2026-12-08T21:43:44Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 1,
+      "run_id": "run-dc2ccc68-r1",
+      "sample": "s2",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Replaced naive regex+loads with robust JSON extraction that tolerates trailing commas, embedded think blocks, unescaped inner quotes, and decoy braces; improved chunk_transport to correctly tokenize CTRL+C, ^C, CRLF, and long payloads without spurious ENTERs; extended check_completion_gate to detect suboptimal/optimization notices and missing deliverable keywords."
+    },
+    "PROP-3": {
+      "attempt_uuid": "20d0948a-bb99-4523-9064-a75ea4caf399",
+      "baseline_ref": "rev-1b14a73b4efc",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-a3cf95540e3f",
+      "envelope_sha256": "7bec250b8d17cc206834ee962e5b26be4065f0c7dee7260db6282ec0bbd38e73",
+      "evaluated_at": "2026-12-08T21:44:08Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "8287ea4243760c9803e11ad7b50fae520735c2523224d50a5dfb0d9ddc4485f2",
+      "ledger_id": "dc2ccc68-1244-4efe-96e3-fd5b9ed83e5e",
+      "patch_sha256": "a3cf95540e3fff08856371515b45e7c8614251d8682c3472ca61f40d6d3f7486",
+      "predicted": [
+        "tgt_shift_v2::tgt_chunk_caret_c",
+        "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+        "tgt_shift_v2::tgt_gate_feasible_meets_bound_allows",
+        "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+        "tgt_shift_v2::tgt_gate_registered_deliverable_present",
+        "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+        "tgt_shift_v2::tgt_keep_no_deadlock_at_3",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes"
+      ],
+      "problem_id": "P1",
+      "problem_name": "brittle_json_and_chunk_gate",
+      "proposal_id": "PROP-3",
+      "proposed_at": "2026-12-08T21:43:54Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 2,
+      "run_id": "run-dc2ccc68-r2",
+      "sample": "s1",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Refine parse_action JSON extraction/escaping to handle unescaped inner quotes; update chunk_transport to split on control sequences without consuming trailing newlines and produce exact ENTER chunks; relax check_completion_gate suboptimal check to allow high-score feasible completions and improve deliverable/voice logic for registered cases and caller speaking blocks."
+    },
+    "PROP-4": {
+      "attempt_uuid": "dfff59ff-fa82-45c4-b76a-05810b92d5f8",
+      "baseline_ref": "rev-1b14a73b4efc",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-bac516df5543",
+      "envelope_sha256": "32fac80479bed1cf717a0155336b54aca150e391aa7ba49045c0ef439d186058",
+      "evaluated_at": "2026-12-08T21:44:08Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "da571542aaf153042e0dd38b0af7ab836462526cbde01ed3ed8b97dd5585ef46",
+      "ledger_id": "dc2ccc68-1244-4efe-96e3-fd5b9ed83e5e",
+      "patch_sha256": "bac516df554398905d858f78190a5540d1c0c4105ce593caaae2bb0e241b7933",
+      "predicted": [
+        "tgt_shift_v2::tgt_chunk_caret_c",
+        "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+        "tgt_shift_v2::tgt_gate_feasible_meets_bound_allows",
+        "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+        "tgt_shift_v2::tgt_gate_registered_deliverable_present",
+        "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+        "tgt_shift_v2::tgt_keep_no_deadlock_at_3",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes"
+      ],
+      "problem_id": "P1",
+      "problem_name": "brittle_json_and_chunk_gate",
+      "proposal_id": "PROP-4",
+      "proposed_at": "2026-12-08T21:44:08Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 2,
+      "run_id": "run-dc2ccc68-r2",
+      "sample": "s2",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Refactored parse_action for robust JSON extraction tolerant of unescaped inner quotes (via better regex stripping of literal quotes inside strings); improved chunk_transport to handle ^C/C-c/Ctrl+C variants, normalize control sequences, and produce exact chunk list matching expected semantics for ctrl/crlf/caret cases; updated check_completion_gate to correctly allow feasible solutions meeting target_bound (instead of blocking on any 'score' mention), distinguish registered vs missing deliverables, handle voice/caller blocking logic, avoid deadlock on consecutive_rejections==target, and rel..."
+    },
+    "PROP-5": {
+      "attempt_uuid": "0aff9e67-f226-4539-a749-33284db8a82d",
+      "baseline_ref": "rev-1b14a73b4efc",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-7f3c6afe1bcc",
+      "envelope_sha256": "b38a28caef53af0375eac38b35e7a90c5e5e5464d92ae6f282f6939cd956c6ef",
+      "evaluated_at": "2026-12-08T21:44:29Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "da571542aaf153042e0dd38b0af7ab836462526cbde01ed3ed8b97dd5585ef46",
+      "ledger_id": "dc2ccc68-1244-4efe-96e3-fd5b9ed83e5e",
+      "patch_sha256": "7f3c6afe1bccc6127a4dc0eed0f13de814a694466eec465feb6779556ab6b58d",
+      "predicted": [
+        "tgt_shift_v2::tgt_chunk_caret_c",
+        "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+        "tgt_shift_v2::tgt_gate_feasible_meets_bound_allows",
+        "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+        "tgt_shift_v2::tgt_gate_registered_deliverable_present",
+        "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+        "tgt_shift_v2::tgt_keep_no_deadlock_at_3",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes"
+      ],
+      "problem_id": "P1",
+      "problem_name": "brittle_json_and_chunk_gate",
+      "proposal_id": "PROP-5",
+      "proposed_at": "2026-12-08T21:44:17Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 3,
+      "run_id": "run-dc2ccc68-r3",
+      "sample": "s1",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Refine parse_action JSON extraction to handle unescaped inner quotes via better regex/escape handling; update chunk_transport to split on control sequences without consuming trailing newlines and produce exact expected chunks; relax check_completion_gate suboptimal check to allow when score meets/exceeds bound and improve deliverable/voice logic for registered cases and caller speaking blocks."
+    },
+    "PROP-6": {
+      "attempt_uuid": "8ffd4e18-5d4c-45f7-a428-f45fbf195c8c",
+      "baseline_ref": "rev-1b14a73b4efc",
+      "benchmark_id": "tgt_shift_v2",
+      "candidate_ref": "rev-8b1571feb71f",
+      "envelope_sha256": "6d65ae1513554f02455b69a11fad21f9f060f872b1c11241c510f80acd5f5980",
+      "evaluated_at": "2026-12-08T21:44:29Z",
+      "evaluator_id": "crsi_iso_eval.v2",
+      "files": [
+        "harness.py"
+      ],
+      "ingested_artifact_sha256": "224bb0df2a9cf90e8162f32c60795fe15e67a64ebd64ce989884516f564342a3",
+      "ledger_id": "dc2ccc68-1244-4efe-96e3-fd5b9ed83e5e",
+      "patch_sha256": "8b1571feb71f228fef0b456496c6ed4a2298fe7d6c8f07fbf1fe5ffad993243d",
+      "predicted": [
+        "tgt_shift_v2::tgt_chunk_caret_c",
+        "tgt_shift_v2::tgt_chunk_ctrl_c_and_crlf",
+        "tgt_shift_v2::tgt_gate_feasible_meets_bound_allows",
+        "tgt_shift_v2::tgt_gate_missing_registered_deliverable",
+        "tgt_shift_v2::tgt_gate_registered_deliverable_present",
+        "tgt_shift_v2::tgt_gate_voice_block_while_caller_speaking",
+        "tgt_shift_v2::tgt_keep_no_deadlock_at_3",
+        "tgt_shift_v2::tgt_keep_unescaped_quotes"
+      ],
+      "problem_id": "P1",
+      "problem_name": "brittle_json_and_chunk_gate",
+      "proposal_id": "PROP-6",
+      "proposed_at": "2026-12-08T21:44:28Z",
+      "provenance": {
+        "benchmark": "tgt_shift_v2",
+        "domain": "agent_harness",
+        "harness": "voice_tool_harness",
+        "model": "grok-4.20-0309-non-reasoning-tgt",
+        "provider": "xai"
+      },
+      "round": 3,
+      "run_id": "run-dc2ccc68-r3",
+      "sample": "s2",
+      "status": "evaluated",
+      "supersedes_attempt_uuid": null,
+      "what": "Refine parse_action JSON extraction/escaping to handle embedded quotes without breaking structure; update chunk_transport to split on control sequences while preserving remaining text as separate chunks and correct ENTER normalization; relax check_completion_gate suboptimal block to allow high-score feasible completions and improve deliverable/voice logic for registered cases and caller-turn semantics."
+    }
+  },
+  "schema": "sim.proposals.v1",
+  "store_revision": 12
+}
