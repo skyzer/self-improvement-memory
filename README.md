@@ -4,6 +4,37 @@
 
 The shape follows the memory of attempted edits in [arXiv:2611.18856](https://arxiv.org/abs/2611.18856). It is one small Python package with no dependencies and one command, `sim-mem`.
 
+## What it changes
+
+An example. A voice agent hangs up while the caller is still looking for their account number:
+
+> **Agent:** Can you give me your account number?
+> **Caller:** One second, let me find it…
+> *(four seconds of silence)*
+> **Agent:** Thank you for calling, goodbye.
+
+Someone edits the prompt to fix it and re-runs the recorded test calls.
+
+| Situation | Without the log | With the log |
+| --- | --- | --- |
+| The fix is claimed | "Fixed the hang-up" in a pull request. Nobody checks it against the case. | `1 of 1 predicted fixed`, or `0 of 1 predicted fixed`. |
+| The fix breaks another case | The pass count is unchanged, so it looks harmless. | One case `fixed`, one `regressed`, both named. |
+| The change fixed nothing and was kept | Reads as a success. | `KEPT by the author, although nothing predicted was fixed`. |
+| The claim was written after seeing the results | Looks like a prediction. | `PREDICTION WRITTEN AFTER THE RESULTS`. |
+| Someone meets the same problem a month later | Starts from zero and may retry what already failed. | Reads what was tried, what it did and why it was dropped. |
+
+## Where it can be used
+
+Anywhere a change is judged by named cases that pass or fail and can be run again:
+
+- **Agent prompts and skills**, judged by replayed conversations or an eval set.
+- **A model upgrade**, judged by the same eval set before and after.
+- **Flaky or failing tests**, judged by the unit-test report.
+- **Bug fixes with a regression suite**, in any language whose runner writes JUnit XML.
+- **Anything else** that can write a list of case names with pass, fail or skip.
+
+It does not fit a change with no repeatable test, or a single number such as latency with no cases behind it.
+
 ## It sits beside your memory and replaces none of it
 
 This is a log of experiments. It is **not** an agent memory and it does not stand in for one.
