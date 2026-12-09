@@ -6,7 +6,8 @@
     sim-mem measure <attempt> --results <with the change> --baseline <without it> [--format eval-json|junit] (--kept | --dropped)
     sim-mem view [--problem <slug>]
 
-Everything is written inside ``--store`` (default: ``sim-log`` in the current directory) and nowhere else.
+This code writes only inside ``--store`` (default: ``sim-log`` in the current directory).  It creates that one
+directory and nothing above it, and reads only the store and the two results files named in ``measure``.
 """
 
 from __future__ import annotations

@@ -7,7 +7,7 @@ description: Optional experiment log for a change you are judging with a test. R
 
 Use this when you are already running a test to judge a change and the outcome is worth leaving for whoever meets the same problem next. That includes a change you dropped. Nothing requires an entry.
 
-This log is separate from your memory. Keep using your memory, notes and instruction files exactly as before. The log holds experiments only, and `sim-mem` writes inside its store directory and nowhere else.
+This log is separate from your memory. Keep using your memory, notes and instruction files exactly as before. The log holds experiments only, and the `sim-mem` code writes only inside its store directory.
 
 1. Read what was tried: `sim-mem view` (add `--problem <slug>` for one problem). Reuse a problem's slug when your change addresses the same failure.
 2. Before you run the test with the change, write down what you expect it to fix:

@@ -15,6 +15,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -97,23 +98,34 @@ class LogTest(unittest.TestCase):
         self.assertEqual([row["id"] for row in measured["fixed"] + measured["also_improved"]], ["d", "e"])
         self.assertIn("decided: KEPT by the author, although 3 regressed", sim.view(self.store))
 
-    def test_an_evaluators_own_comparison_is_used_and_named(self) -> None:
+    def test_an_evaluators_own_rule_decides_what_regressed_and_nothing_else(self) -> None:
         after = BEFORE | {"case_01:guard": "pass", "case_02:language": "pass"}
-        comparison = {"rule": "fixture-rule", "regressed": ["case_02:guard"], "improved": ["case_01:guard"]}
-        record = self.measure(self.predict("case_01:guard", "case_02:language"), after, kept=True, comparison=comparison,
-                              detail={"case_01:guard": "pass 5/5"})
+        comparison = {"rule": "fixture-rule", "regressed": ["case_02:guard"]}  # a pass that stayed a pass, by its own rule
+        record = self.measure(self.predict("case_01:guard", "case_02:language", "case_01:latency"), after, kept=True,
+                              comparison=comparison, detail={"case_01:guard": "5/5"})
         measured = record["measured"]
 
-        self.assertEqual(measured["fixed"], [{"id": "case_01:guard", "was": "fail", "now": "pass 5/5"}])
-        self.assertEqual(measured["already_passing"], ["case_02:language"])  # the supplied rule did not call it improved
-        self.assertEqual([row["id"] for row in measured["regressed"]], ["case_02:guard"])
+        # Fixed is read from the two status maps whatever the evaluator's rule says: fail to pass, and skip to pass.
+        self.assertEqual(measured["fixed"], [{"id": "case_01:guard", "was": "fail", "now": "pass 5/5"},
+                                             {"id": "case_02:language", "was": "skip", "now": "pass"}])
+        self.assertEqual(measured["already_passing"], ["case_01:latency"])
+        self.assertEqual(measured["regressed"], [{"id": "case_02:guard", "was": "pass", "now": "pass"}])
         self.assertEqual(measured["setting"]["comparison_rule"], "fixture-rule")
         self.assertIn("compared by fixture-rule", sim.view(self.store))
+
+        silent = self.predict("t")  # an evaluator whose rule says nothing about a case that turned pass
+        measured = self.measure(silent, {"t": "pass", "u": "pass"}, before={"t": "fail", "u": "skip"}, kept=True,
+                                comparison={"rule": "custom", "regressed": []})["measured"]
+        self.assertEqual(([row["id"] for row in measured["fixed"]], measured["already_passing"]), (["t"], []))
+        self.assertEqual([row["id"] for row in measured["also_improved"]], ["u"])
+        self.assertIn("decided: KEPT by the author\n", block(sim.view(self.store), silent))
         refused = {
-            "does not list": {"rule": "r", "regressed": [], "improved": ["case_77:absent"]},
-            "improved means": {"rule": "r", "regressed": [], "improved": ["case_02:guard"]},   # it passed before
-            "calls one case improved": {"rule": "r", "regressed": ["case_01:guard"], "improved": ["case_01:guard"]},
-            "exactly rule": {"rule": "r", "improved": []},
+            "does not list": {"rule": "r", "regressed": ["case_77:absent"]},
+            "names a case": {"rule": "r", "regressed": [{}]},
+            "regressed, but it did not pass in the baseline and passes now": {"rule": "r", "regressed": ["case_01:guard"]},
+            "exactly rule and regressed": {"rule": "r", "regressed": [], "improved": []},
+            "exactly rule": {"rule": "r"},
+            "not a plain identifier": {"rule": "two words", "regressed": []},
         }
         for message, wrong in refused.items():
             with self.subTest(message), self.assertRaisesRegex(sim.SimError, message):
@@ -153,6 +165,8 @@ class LogTest(unittest.TestCase):
                 with self.assertRaisesRegex(sim.SimError, "not comparable"):
                     sim.measure(self.store, attempt, reading=sim.read_eval_json(after, baseline), kept=True)
                 self.assertIsNone(sim.load_attempts(self.store)[-1]["measured"])
+        with self.assertRaisesRegex(sim.SimError, "every case in after.json is a skip"):
+            sim.read_eval_json(self.document("after", dict.fromkeys(BEFORE, "skip")), self.document("before", BEFORE))
         self.assertEqual(sim.view(self.store).count("NOT MEASURED"), len(refused))
         self.assertNotIn("decided:", sim.view(self.store))
 
@@ -166,15 +180,36 @@ class LogTest(unittest.TestCase):
             "source_sha256 must be": {"source_sha256": "abc"},
             "different keys": {"labels": {"harness_sha256": "x"}},
             "stated_by_author may name only": {"stated_by_author": ["cases"]},
-            "detail must give": {"detail": {"case_77:absent": "pass 1/1"}},
             "a phone number": {"labels": {"engine": "rang +94770000000"}},
-            "not a plain identifier": {"cases": BEFORE | {"case with spaces": "pass"}},
         }
-        for message, overrides in refused.items():
-            with self.subTest(message), self.assertRaisesRegex(sim.SimError, message):
+        refused = list(refused.items()) + [
+            # a name is taken exactly as written, or refused: nothing is trimmed into another name
+            ("not a plain identifier", {"cases": BEFORE | {"case with spaces": "pass"}}),
+            ("not a plain identifier", {"cases": BEFORE | {" case_03 ": "pass"}}),
+            ("not a plain identifier", {"cases": BEFORE | {"case_03\n": "pass"}}),
+            ("not a plain identifier", {"candidate_ref": 7}),
+            ("not a plain identifier", {"evaluator_id": " fixture-eval"}),
+            ("not a plain identifier", {"labels": {"two words": "x"}}),
+            # a detail is a share, so no message text travels in it
+            ("detail gives a share", {"detail": {"case_77:absent": "1/1"}}),
+            ("detail gives a share", {"detail": {"case_01:guard": "AssertionError: timeout"}}),
+            ("detail gives a share", {"detail": {"case_01:guard": "pass 4/5"}}),
+            ("detail gives a share", {"detail": {"case_01:guard": 4}}),
+            # a value of the wrong type is a refusal, not a traceback and not a silent conversion
+            ("stated_by_author may name only", {"stated_by_author": [{}]}),
+            ("stated_by_author may name only", {"stated_by_author": "revision"}),
+            ("instrument.version must be a short string", {"instrument": {"version": 1}}),
+            ("labels.engine must be a short string", {"labels": {"engine": " padded "}}),
+            ("measured_at must look like", {"measured_at": 5}),
+            ("source_sha256 must be", {"source_sha256": ["c" * 64]}),
+        ]
+        for message, overrides in refused:
+            with self.subTest(message, overrides=sorted(overrides)), self.assertRaisesRegex(sim.SimError, message):
                 sim.read_eval_json(self.document("after", overrides.pop("cases", BEFORE), **overrides), good)
+        with self.assertRaisesRegex(sim.SimError, "not a plain identifier"):  # a pair no prediction could have matched
+            sim.read_eval_json(self.document("padded-after", {" t ": "pass"}), self.document("padded-before", {" t ": "fail"}))
         with self.assertRaisesRegex(sim.SimError, "a baseline carries no comparison"):
-            sim.read_eval_json(good, self.document("other", BEFORE, comparison={"rule": "r", "regressed": [], "improved": []}))
+            sim.read_eval_json(good, self.document("other", BEFORE, comparison={"rule": "r", "regressed": []}))
         (self.tmp / "broken.json").write_text("{", encoding="utf-8")
         with self.assertRaisesRegex(sim.SimError, "is not JSON"):
             sim.read_eval_json(self.tmp / "broken.json", good)
@@ -211,6 +246,8 @@ class LogTest(unittest.TestCase):
         self.assertEqual(measured["results_sha256"], "c" * 64)
         self.assertTrue(measured["prediction_written_after_results"])
         self.assertIn("results 2026-01-31T12:00:00Z (from the document)", sim.view(self.store))
+        loose = sim.read_eval_json(self.document("after", BEFORE, measured_at="2026-1-31T2:00:00Z"), self.document("before", BEFORE))
+        self.assertEqual(loose["results_time"], "2026-01-31T02:00:00Z")  # stored as parsed, so times compare as text
 
     # -- a prediction can be corrected or withdrawn until it is measured ------
 
@@ -316,6 +353,14 @@ class LogTest(unittest.TestCase):
             "2026-01-01-00000000.json": good,                                       # an id, but not this attempt's
             "2026-01-01-00000001.json": json.dumps(json.loads(good) | {"id": "2026-01-01-00000001", "extra": 1}),
             "2026-01-01-00000002.json": "{",
+            # the right keys with a value of the wrong type
+            "2026-01-01-00000003.json": json.dumps(json.loads(good) | {"id": "2026-01-01-00000003", "predicted": None}),
+            "2026-01-01-00000004.json": json.dumps(json.loads(good) | {"id": "2026-01-01-00000004", "files": "src/agent.py"}),
+            "2026-01-01-00000007.json": json.dumps(json.loads(good) | {"id": "2026-01-01-00000007", "what": 5}),
+            "2026-01-01-00000008.json": json.dumps(json.loads(good) | {"id": "2026-01-01-00000008", "predicted": ["case_01:guard", 2]}),
+            "2026-01-01-00000005.json": json.dumps(json.loads(good) | {"id": "2026-01-01-00000005", "measured": {"at": 1}}),
+            "2026-01-01-00000006.json": json.dumps(json.loads(good) | {
+                "id": "2026-01-01-00000006", "decided": {"kept": True, "at": "2026-01-01T00:00:00Z", "note": ""}}),  # decided, not measured
         }
         for name, content in strays.items():
             with self.subTest(name):
@@ -331,6 +376,19 @@ class LogTest(unittest.TestCase):
         (self.store / "nested").rmdir()
         self.assertIn(attempt, sim.view(self.store))
         self.assertIn("(no attempts)", sim.view(self.tmp / "no-such-store"))
+
+    def test_an_attempt_id_that_exists_is_not_overwritten(self) -> None:
+        with mock.patch("sim_memory.core.uuid.uuid4", return_value=mock.Mock(hex="0" * 32)):
+            first = self.predict("case_01:guard")
+            before = self.stored()
+            with self.assertRaisesRegex(sim.SimError, f"an attempt {first} already exists and is not overwritten"):
+                self.predict("case_02:guard", what="Another change")
+        self.assertEqual(self.stored(), before)
+
+    def test_the_store_directory_is_created_and_nothing_above_it(self) -> None:
+        with self.assertRaisesRegex(sim.SimError, "new-parent is not a directory; the log creates its store directory and nothing above it"):
+            sim.predict(self.tmp / "new-parent" / "log", problem="hangup-during-pause", what="x", files=[], predicted=["case_01:guard"])
+        self.assertFalse((self.tmp / "new-parent").exists())
 
     # -- the view --------------------------------------------------------------
 
@@ -377,19 +435,29 @@ class LogTest(unittest.TestCase):
     # -- what reaches the store -------------------------------------------------
 
     def test_text_that_looks_private_is_refused_before_anything_is_written(self) -> None:
-        refused = {
-            "a path on someone's machine": {"what": "see /Users/someone/evidence/results.json"},
-            "an email address": {"what": "reported by someone@example.com"},
-            "a phone number": {"what": "the caller on +94770000000"},
-            "a call id": {"what": "from call_0123456789abcdef0123"},
-            "a key": {"what": "with " + "glpat-" + "x" * 20},
-            "plain identifier": {"predicted": ["case 01 with spaces"]},
-            "inside the repository": {"files": ["../outside.py"]},
-            "slug": {"problem": "Not A Slug"},
-            "at least one": {"predicted": []},
-        }
-        for message, override in refused.items():
-            with self.subTest(message):
+        refused = [
+            ("a path on someone's machine", {"what": "see /Users/someone/evidence/results.json"}),
+            ("a path on someone's machine", {"what": "see D:/work/results.json"}),
+            ("a path on someone's machine", {"files": ["C:\\Users\\someone\\project\\client.py"]}),  # seen before any slash is rewritten
+            ("a path on someone's machine", {"files": ["D:/work/project/client.py"]}),
+            ("an email address", {"what": "reported by someone@example.com"}),
+            ("a phone number", {"what": "the caller on +94770000000"}),
+            ("a phone number", {"what": "Call +1 (202) 555-0123"}),
+            ("a phone number", {"what": "Call +44 20 7946 0958."}),
+            ("a call id", {"what": "from call_0123456789abcdef0123"}),
+            ("a key", {"what": "with " + "glpat-" + "x" * 20}),
+            ("--problem looks like it contains a key", {"problem": "glpat-" + "x" * 20}),  # a slug, and still checked
+            ("plain identifier", {"predicted": ["case 01 with spaces"]}),
+            ("plain identifier", {"predicted": [" case_01:guard "]}),  # not trimmed into a name that would match
+            ("inside the repository", {"files": ["../outside.py"]}),
+            ("inside the repository", {"files": ["C:client.py"]}),
+            ("inside the repository", {"files": ["\\\\server\\share\\client.py"]}),
+            ("slug", {"problem": "Not A Slug"}),
+            ("slug", {"problem": "hangup-during-pause\n"}),
+            ("at least one", {"predicted": []}),
+        ]
+        for message, override in refused:
+            with self.subTest(message, override=override):
                 arguments = {"problem": "hangup-during-pause", "what": "Wait for sustained silence",
                              "files": ["src/agent.py"], "predicted": ["case_01:guard"]} | override
                 with self.assertRaisesRegex(sim.SimError, message):
@@ -413,15 +481,15 @@ class LogTest(unittest.TestCase):
 
     def test_junit_reports_are_read_as_test_names_and_statuses_only(self) -> None:
         tests = {("tests.test_retry.RetryTest", "test_gives_up"): "fail", ("tests.test_retry.RetryTest", "test_waits"): "pass",
-                 ("tests.test_retry", "test_size[two words-3]"): "skip", ("", "test_bare"): "error"}
+                 ("tests.test_retry", "test_size[two-3]"): "skip", ("", "test_bare"): "error"}
         after = dict(zip(tests, ("pass", "fail", "pass", "error")))
-        attempt = self.predict("tests.test_retry.RetryTest::test_gives_up", "tests.test_retry::test_size[two_words-3]")
+        attempt = self.predict("tests.test_retry.RetryTest::test_gives_up", "tests.test_retry::test_size[two-3]")
         reading = sim.read_junit(self.junit("after", after), self.junit("before", tests), benchmark="unit", revision="abc1234")
         record = sim.measure(self.store, attempt, reading=reading, kept=True)
         measured = record["measured"]
 
         self.assertEqual([row["id"] for row in measured["fixed"]],
-                         ["tests.test_retry.RetryTest::test_gives_up", "tests.test_retry::test_size[two_words-3]"])
+                         ["tests.test_retry.RetryTest::test_gives_up", "tests.test_retry::test_size[two-3]"])
         self.assertEqual(measured["regressed"], [{"id": "tests.test_retry.RetryTest::test_waits", "was": "pass", "now": "fail"}])
         self.assertEqual(measured["counts"], {"pass": 2, "fail": 2, "skip": 0})
         stored = (self.store / f"{attempt}.json").read_text(encoding="utf-8")
@@ -429,6 +497,9 @@ class LogTest(unittest.TestCase):
             self.assertNotIn(private, stored)
         self.assertIn("setting: junit, benchmark unit (stated), revision abc1234 (stated); compared by sim-default", sim.view(self.store))
         self.assertIn("decided: KEPT by the author, although 1 regressed", sim.view(self.store))
+        both = sim.read_junit(self.junit("after", after), self.junit("before", tests), revision="abc1234", baseline_revision="abc0000")
+        sim.measure(self.store, self.predict("test_bare"), reading=both, kept=False)
+        self.assertIn("setting: junit, benchmark -, revision abc1234 (stated) against abc0000 (stated); compared by", sim.view(self.store))
 
     def test_junit_reports_that_cannot_be_compared_are_refused(self) -> None:
         one, two = ("tests.test_retry", "test_one"), ("tests.test_retry", "test_two")
@@ -437,12 +508,23 @@ class LogTest(unittest.TestCase):
             "must ask the same cases": self.junit("b1", {one: "pass"}),
             "measured nothing": self.junit("b2", {one: "skip", two: "skip"}),
             "has no cases": self.junit("b3", {}),
-            "twice": self.junit("b4", {one: "pass", ("tests.test_retry", "test one"): "pass"}),
+            # a test name is never rewritten into an id, so two different tests cannot become one case
+            "test_one\\[x y\\]' is not a plain identifier": self.junit("b7", {("tests.test_retry", "test_one[x y]"): "pass", two: "fail"}),
+            "contains '::' or starts with ':'": self.junit("b8", {("tests", "test_retry::test_one"): "pass", two: "fail"}),
+            "contains '::' or starts with": self.junit("b9", {("tests:", ":test_one"): "pass", two: "fail"}),
         }
+        (self.tmp / "b4.xml").write_text("<testsuite><testcase classname='tests.test_retry' name='test_one'/>"
+                                         "<testcase classname='tests.test_retry' name='test_one'/></testsuite>", encoding="utf-8")
         (self.tmp / "b5.xml").write_text("<testsuite>", encoding="utf-8")
-        for message, baseline in (refused | {"is not a JUnit XML report": self.tmp / "b5.xml"}).items():
+        for message, baseline in (refused | {"twice": self.tmp / "b4.xml", "is not a JUnit XML report": self.tmp / "b5.xml"}).items():
             with self.subTest(message), self.assertRaisesRegex(sim.SimError, message):
                 sim.read_junit(good, baseline)
+        with self.assertRaisesRegex(sim.SimError, "every case in b2.xml is a skip"):  # the run with the change measured nothing
+            sim.read_junit(refused["measured nothing"], good)
+        # A parametrised test that changed between the runs: "test[x y]" before, "test[x_y]" now.  Not one case.
+        renamed = self.junit("b10", {("tests", "test[x_y]"): "pass"})
+        with self.assertRaisesRegex(sim.SimError, "not a plain identifier"):
+            sim.read_junit(renamed, self.junit("b11", {("tests", "test[x y]"): "fail"}))
         with self.assertRaisesRegex(sim.SimError, "a path on someone's machine"):
             sim.read_junit(self.junit("b6", {("tests", "test[/Users/someone/x]"): "pass"}), good)
 
@@ -481,7 +563,18 @@ class LogTest(unittest.TestCase):
 
 
 class NothingOutsideTheStoreTest(unittest.TestCase):
-    """The log sits beside whatever memory and settings a machine has, and leaves every byte of them alone."""
+    """The log sits beside whatever memory and settings a machine has, and leaves every byte of them alone.
+
+    What this detects: a command that changes, adds or removes any file or
+    directory under the fixture home, other than inside the store.  The home,
+    the working directory, the XDG directories and the temp directory of each
+    command are all under that home.
+
+    What it does not detect: a write to an absolute path outside the fixture
+    home, and any read.  Byte equality cannot show that a file was not opened.
+    Bytecode caching is switched off for the run, so this says nothing about
+    what Python itself writes beside an installed package.
+    """
 
     MEMORY = {
         ".claude/projects/-home-project/memory/MEMORY.md": "- [A rule](a-rule.md) - keep me\n",
@@ -506,6 +599,7 @@ class NothingOutsideTheStoreTest(unittest.TestCase):
         self.project = self.home / "project"
         self.inputs = self.home / "inputs"
         self.inputs.mkdir()
+        (self.home / "tmp").mkdir()
         for name, cases in {"before": BEFORE, "after": BEFORE | {"case_01:guard": "pass"}}.items():
             (self.inputs / f"{name}.json").write_text(json.dumps(
                 {"schema": sim.EVAL_SCHEMA, "evaluator_id": "fixture-eval", "benchmark_id": "fixture-pack", "cases": cases}), encoding="utf-8")
@@ -520,7 +614,7 @@ class NothingOutsideTheStoreTest(unittest.TestCase):
     def run_cli(self, *arguments: str, store: Path | None) -> subprocess.CompletedProcess:
         environment = {"HOME": str(self.home), "USERPROFILE": str(self.home), "XDG_CONFIG_HOME": str(self.home / ".config"),
                        "XDG_DATA_HOME": str(self.home / ".local/share"), "PYTHONPATH": str(ROOT / "src"),
-                       "PYTHONDONTWRITEBYTECODE": "1", "PATH": os.environ.get("PATH", "")}
+                       "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(self.home / "tmp"), "PATH": os.environ.get("PATH", "")}
         prefix = ["--store", str(store)] if store is not None else []
         return subprocess.run([sys.executable, "-m", "sim_memory.cli", *prefix, *arguments], cwd=self.project,
                               env=environment, capture_output=True, text=True)
@@ -570,6 +664,14 @@ class NothingOutsideTheStoreTest(unittest.TestCase):
                     self.assertEqual((self.home / memory).read_text(encoding="utf-8"), content)
                 self.assertEqual(sorted(path.suffix for path in where.iterdir()), [".json"] * 3)
         self.assertFalse((self.home / ".sim").exists())
+
+    def test_a_store_whose_parent_is_missing_is_refused_and_the_parent_is_not_created(self) -> None:
+        before = self.tree()
+        done = self.run_cli("predict", "--problem", "hangup-during-pause", "--what", "Wait for sustained silence",
+                            "--predict", "case_01:guard", store=self.home / "new-parent" / "log")
+        self.assertEqual((done.returncode, done.stdout), (2, ""))
+        self.assertIn("new-parent is not a directory; the log creates its store directory and nothing above it", done.stderr)
+        self.assertEqual(self.tree(), before)
 
 
 if __name__ == "__main__":

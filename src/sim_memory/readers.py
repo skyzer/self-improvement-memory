@@ -6,9 +6,10 @@ the JSON document (``sim.eval_result.v2``, described in the README).
 
 Each reader takes the run with the change and the run without it, refuses the
 pair when the two cannot be compared, and returns a *reading*: case statuses
-before and after, what regressed and improved, the setting, and a hash and a
-time for the results.  Nothing but names, statuses, hashes and short labels
-leaves a results file.
+before and after, what regressed, the setting, and a hash and a time for the
+results.  Names, statuses, hashes, short labels and a share such as ``4/5``
+are all that leave a results file, and every name is taken exactly as it is
+written or refused.
 """
 
 from __future__ import annotations
@@ -21,15 +22,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping
 
-from .core import DEFAULT_RULE, PASS, SKIP, STATUSES, TIME_FORMAT, SimError, compare, public_name, public_text, utc
+from .core import DEFAULT_RULE, PASS, SKIP, STATUSES, TIME_FORMAT, SimError, default_regressed, public_name, public_text, utc
 
 EVAL_SCHEMA = "sim.eval_result.v2"
 EVAL_REQUIRED = {"schema", "evaluator_id", "benchmark_id", "cases"}
 EVAL_OPTIONAL = {"instrument", "labels", "candidate_ref", "uncommitted_edits", "measured_at", "source_sha256",
                  "detail", "comparison", "stated_by_author"}
 JUNIT = "junit"
-_SHA256 = re.compile(r"^[0-9a-f]{64}$")
-_NOT_NAME = re.compile(r"[^A-Za-z0-9_.:/@#\[\]()=,+-]+")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+_SHARE = re.compile(r"\d{1,9}/\d{1,9}")
 
 
 def _same_questions(before: Mapping[str, str], after: Mapping[str, str], *, results: Path, baseline: Path) -> None:
@@ -57,8 +58,11 @@ def _statuses(cases: Any, *, where: str) -> dict[str, str]:
 def _labels(value: Any, *, what: str) -> dict[str, str]:
     if not isinstance(value, dict):
         raise SimError(f"{what} must be an object of short strings")
-    return {public_name(key, what=f"a key of {what}"): public_text(text, what=f"{what}.{key}", limit=200) if text != "" else ""
-            for key, text in sorted(value.items())}
+    for key, text in value.items():
+        public_name(key, what=f"a key of {what}")
+        if not isinstance(text, str) or (text and public_text(text, what=f"{what}.{key}", limit=200) != text):
+            raise SimError(f"{what}.{key} must be a short string without leading, trailing or repeated white space")
+    return dict(sorted(value.items()))
 
 
 def _eval_document(path: Path) -> dict[str, Any]:
@@ -74,47 +78,54 @@ def _eval_document(path: Path) -> dict[str, Any]:
         raise SimError(f"{path.name} is not a {EVAL_SCHEMA} document: missing {missing or 'nothing'}, unknown {unknown or 'nothing'}")
     cases = _statuses(document["cases"], where=path.name)
     detail = document.get("detail", {})
-    if not isinstance(detail, dict) or set(detail) - set(cases):
-        raise SimError(f"{path.name}: detail must give a short text for cases the document lists")
+    if (not isinstance(detail, dict) or set(detail) - set(cases)
+            or not all(isinstance(share, str) and _SHARE.fullmatch(share) for share in detail.values())):
+        raise SimError(f"{path.name}: detail gives a share such as 4/5 (digits/digits) to cases the document lists, and nothing else")
     source, at = document.get("source_sha256", ""), document.get("measured_at", "")
-    if source and not _SHA256.match(str(source)):
+    if source != "" and not (isinstance(source, str) and _SHA256.fullmatch(source)):
         raise SimError(f"{path.name}: source_sha256 must be a sha256 in lower-case hex")
-    if at:
+    if at != "":
         try:
-            datetime.strptime(str(at), TIME_FORMAT)
-        except ValueError as error:
+            at = datetime.strptime(at, TIME_FORMAT).strftime(TIME_FORMAT)  # stored as parsed, so two times compare as text
+        except (TypeError, ValueError) as error:
             raise SimError(f"{path.name}: measured_at must look like 2026-01-31T12:00:00Z") from error
     if not isinstance(document.get("uncommitted_edits", False), bool):
         raise SimError(f"{path.name}: uncommitted_edits must be true or false")
+    instrument, labels = _labels(document.get("instrument", {}), what="instrument"), _labels(document.get("labels", {}), what="labels")
+    known = {"revision", "benchmark", *instrument, *labels}
+    if len(known) != 2 + len(instrument) + len(labels):
+        raise SimError(f"{path.name}: instrument and labels must use different keys, and neither revision nor benchmark")
+    stated = document.get("stated_by_author", [])
+    if not isinstance(stated, list) or not all(isinstance(name, str) and name in known for name in stated):
+        raise SimError(f"{path.name}: stated_by_author may name only {', '.join(sorted(known))}")
     return {
         "evaluator": public_name(document["evaluator_id"], what=f"evaluator_id in {path.name}"),
         "benchmark": public_name(document["benchmark_id"], what=f"benchmark_id in {path.name}"),
-        "instrument": _labels(document.get("instrument", {}), what="instrument"),
-        "labels": _labels(document.get("labels", {}), what="labels"),
-        "revision": public_name(document["candidate_ref"], what=f"candidate_ref in {path.name}") if document.get("candidate_ref") else "",
+        "instrument": instrument,
+        "labels": labels,
+        "revision": public_name(document["candidate_ref"], what=f"candidate_ref in {path.name}") if document.get("candidate_ref", "") != "" else "",
         "uncommitted_edits": document.get("uncommitted_edits", False),
         "cases": cases,
-        "detail": {name: public_text(text, what=f"detail of {name}", limit=40) for name, text in detail.items()},
+        "detail": dict(detail),
         "comparison": document.get("comparison"),
-        "stated_by_author": document.get("stated_by_author", []),
+        "stated_by_author": set(stated),
         "sha256": source or hashlib.sha256(raw).hexdigest(),
         "time": (at, "document") if at else (utc(path.stat().st_mtime), "file"),
     }
 
 
-def _supplied(comparison: Any, before: Mapping[str, str], after: Mapping[str, str], *, where: str) -> tuple[str, list[str], list[str]]:
-    """An evaluator's own verdict on what regressed and improved, checked against the statuses it came with."""
+def _supplied(comparison: Any, before: Mapping[str, str], after: Mapping[str, str], *, where: str) -> tuple[str, list[str]]:
+    """An evaluator's own verdict on what regressed, checked against the statuses it came with."""
 
-    if not isinstance(comparison, dict) or set(comparison) != {"rule", "regressed", "improved"}:
-        raise SimError(f"{where}: comparison must hold exactly rule, regressed and improved")
-    regressed, improved = comparison["regressed"], comparison["improved"]
-    if not all(isinstance(names, list) and all(isinstance(name, str) and name in after for name in names) for names in (regressed, improved)):
+    if not isinstance(comparison, dict) or set(comparison) != {"rule", "regressed"}:
+        raise SimError(f"{where}: comparison must hold exactly rule and regressed")
+    regressed = comparison["regressed"]
+    if not isinstance(regressed, list) or not all(isinstance(name, str) and name in after for name in regressed):
         raise SimError(f"{where}: comparison names a case the document does not list")
-    wrong = sorted(name for name in improved if after[name] != PASS or before[name] == PASS)
-    if wrong or set(regressed) & set(improved):
-        raise SimError(f"{where}: comparison calls {', '.join(wrong[:5]) or 'one case'} improved, "
-                       "but improved means it did not pass in the baseline and passes now")
-    return public_name(comparison["rule"], what="comparison.rule"), sorted(set(regressed)), sorted(set(improved))
+    wrong = sorted(name for name in regressed if before[name] != PASS and after[name] == PASS)
+    if wrong:
+        raise SimError(f"{where}: comparison calls {', '.join(wrong[:5])} regressed, but it did not pass in the baseline and passes now")
+    return public_name(comparison["rule"], what="comparison.rule"), sorted(set(regressed))
 
 
 def read_eval_json(results: Path, baseline: Path) -> dict[str, Any]:
@@ -127,20 +138,14 @@ def read_eval_json(results: Path, baseline: Path) -> dict[str, Any]:
         if before[field] != after[field]:
             raise SimError(f"not comparable: {field} is {before[field]!r} in {baseline.name} and {after[field]!r} in {results.name}")
     _same_questions(before["cases"], after["cases"], results=results, baseline=baseline)
-    stated = after["stated_by_author"]
-    known = {"revision", "benchmark", *after["instrument"], *after["labels"]}
-    if len(known) != 2 + len(after["instrument"]) + len(after["labels"]):
-        raise SimError(f"{results.name}: instrument and labels must use different keys, and neither revision nor benchmark")
-    if not isinstance(stated, list) or set(stated) - known:
-        raise SimError(f"{results.name}: stated_by_author may name only {', '.join(sorted(known))}")
     if after["comparison"] is None:
-        rule, (regressed, improved) = DEFAULT_RULE, compare(before["cases"], after["cases"])
+        rule, regressed = DEFAULT_RULE, default_regressed(before["cases"], after["cases"])
     else:
-        rule, regressed, improved = _supplied(after["comparison"], before["cases"], after["cases"], where=results.name)
+        rule, regressed = _supplied(after["comparison"], before["cases"], after["cases"], where=results.name)
     return {
         "before": before["cases"], "after": after["cases"],
         "detail": {"before": before["detail"], "after": after["detail"]},
-        "regressed": regressed, "improved": improved,
+        "regressed": regressed,
         "results_sha256": after["sha256"], "baseline_sha256": before["sha256"],
         "results_time": after["time"][0], "results_time_from": after["time"][1],
         "setting": {
@@ -148,7 +153,9 @@ def read_eval_json(results: Path, baseline: Path) -> dict[str, Any]:
             "instrument": after["instrument"], "labels": after["labels"],
             "revision": after["revision"], "baseline_revision": before["revision"],
             "uncommitted_edits": [side for side, document in (("results", after), ("baseline", before)) if document["uncommitted_edits"]],
-            "comparison_rule": rule, "stated_by_author": sorted(stated),
+            "comparison_rule": rule,
+            # The baseline document's own statement matters for one thing: its revision.
+            "stated_by_author": sorted(after["stated_by_author"] | ({"baseline_revision"} if "revision" in before["stated_by_author"] else set())),
         },
     }
 
@@ -161,9 +168,12 @@ def _junit_cases(path: Path) -> tuple[dict[str, str], bytes]:
         raise SimError(f"{path.name} is not a JUnit XML report: {error}") from error
     cases: dict[str, str] = {}
     for case in root.iter("testcase"):
-        classname, name = (case.get("classname") or "").strip(), (case.get("name") or "").strip()
-        # A parametrised name can hold any text; what is outside the identifier alphabet becomes "_".
-        identifier = _NOT_NAME.sub("_", f"{classname}::{name}" if classname else name)
+        classname, name = case.get("classname") or "", case.get("name") or ""
+        # Nothing is rewritten, so two different tests never share an id.  With this rule the last "::" of an id is
+        # always the separator, and a name outside the identifier alphabet is refused by ``_statuses`` below.
+        if "::" in name or name.startswith(":"):
+            raise SimError(f"{path.name}: the test name {name[:80]!r} contains '::' or starts with ':', which the case id classname::name cannot hold")
+        identifier = f"{classname}::{name}" if classname else name
         if identifier in cases:
             raise SimError(f"not comparable: {path.name} lists {identifier} twice")
         failed = case.find("failure") is not None or case.find("error") is not None
@@ -181,15 +191,14 @@ def read_junit(results: Path, baseline: Path, *, benchmark: str = "", revision: 
 
     (after, after_raw), (before, before_raw) = _junit_cases(results), _junit_cases(baseline)
     _same_questions(before, after, results=results, baseline=baseline)
-    regressed, improved = compare(before, after)
     stated = {"benchmark": benchmark, "revision": revision, "baseline_revision": baseline_revision}
     return {
-        "before": before, "after": after, "regressed": regressed, "improved": improved,
+        "before": before, "after": after, "regressed": default_regressed(before, after),
         "results_sha256": hashlib.sha256(after_raw).hexdigest(), "baseline_sha256": hashlib.sha256(before_raw).hexdigest(),
         "results_time": utc(results.stat().st_mtime), "results_time_from": "file",
         "setting": {
             "evaluator": JUNIT, "instrument": {}, "labels": {}, "uncommitted_edits": [], "comparison_rule": DEFAULT_RULE,
             **{key: public_name(value, what=f"--{key.replace('_', '-')}") if value else "" for key, value in stated.items()},
-            "stated_by_author": sorted(key for key in ("benchmark", "revision") if stated[key]),
+            "stated_by_author": sorted(key for key in stated if stated[key]),
         },
     }

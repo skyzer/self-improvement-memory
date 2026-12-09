@@ -8,11 +8,11 @@ The shape follows the memory of attempted edits in [arXiv:2611.18856](https://ar
 
 This is a log of experiments. It is **not** an agent memory and it does not stand in for one.
 
-- It writes inside its store directory and nowhere else.
-- It never reads or writes `MEMORY.md`, `CLAUDE.md`, `AGENTS.md`, agent settings, hooks, MCP configuration or anything in your home directory.
+- Its code writes only inside the store directory. It creates that one directory and nothing above it.
+- It reads only the store and the two results files you name in `measure`.
 - It installs no hook, registers no server and migrates nothing.
 
-A test in this repository runs every command with a home directory full of memory and settings files and checks that each of them is byte-identical afterwards and that nothing was created outside the store.
+A test in this repository runs every command with a fixture home directory full of memory and settings files (`MEMORY.md`, `CLAUDE.md`, `AGENTS.md`, agent settings, MCP configuration) and checks that every file under that home is byte-identical afterwards and that nothing was added outside the store. [Known limits](#known-limits) says what that test cannot show.
 
 Keep using whatever memory your project already has. Use this when a change is judged by a test and the outcome is worth leaving for whoever meets the same problem next.
 
@@ -74,11 +74,19 @@ The store is `./sim-log` unless you pass `--store <directory>`. Commit it with y
 - **A run that cannot be compared is refused, not recorded.** The two runs must ask the same cases with the same evaluator, benchmark and instrument, and each must have measured something. A refused measurement leaves the attempt unmeasured.
 - **An attempt is measured once.** A second run of the same change is a new attempt. A measured attempt cannot be amended or withdrawn.
 - **The order of prediction and measurement is recorded, not enforced.** Both are clock times. When the results are older than the prediction, the view says `PREDICTION WRITTEN AFTER THE RESULTS`. Amending a prediction resets its time. Nothing stops anyone from editing a file or its time, so read the timing as evidence.
-- **Private-looking text is refused.** The store holds case names, statuses, hashes and the author's short text. Text that looks like a path on someone's machine, an email address, a phone number, a call id or a key is refused before anything is written. Failure messages and tracebacks in a results file are never copied.
+- **Text matching a list of private-looking patterns is refused.** The store holds case names, statuses, hashes, short labels and the author's short text (`--problem`, `--what`, `--file`, `--note`). Each is refused before anything is written when it matches one of these patterns: a home, system or drive-letter path (`/Users/…`, `~/…`, `C:\…`), an email address, a phone number written with a leading `+` (with or without spaces, brackets, dots or hyphens), a call id (`call_`, `CA`, `RE` or `SM` followed by 16 or more hex digits), or an API key with a known prefix (`sk-`, `ghp_`, `gho_`, `glpat-`, `xai-`, `AIza`). This is a pattern check, not a guarantee: private text in another form is not caught, so read an attempt file before you publish it.
+- **No message text is copied from a results file.** From a JUnit report only test names and statuses are read. From an evaluation document only the keys in the table below are read: per case that is a status and an optional share such as `4/5`. `instrument` and `labels` are short strings the evaluator chooses, and they go through the pattern check above.
+- **A name is taken exactly as written, or refused.** Case names, ids and keys are never trimmed or rewritten, so a name in the log is the name in the results file.
 - **One file per attempt.** Files are named by date and a random id, and there is no counter or index. Two git branches that each add an attempt add two files and merge without a conflict.
 - **Every file in the store is an attempt.** Any other file there is an error that names the file, because a file the view skipped would be an attempt nobody can see.
 
-What counts as fixed: a predicted case is `fixed` when it did not pass in the baseline and passes with the change. One that passed in both runs is `already passing`. One that does not pass with the change is `missed`.
+What counts as fixed: a predicted case is `fixed` when it did not pass in the baseline and passes with the change. One that passed in both runs is `already passing`. One that does not pass with the change is `missed`. These are read from the statuses of the two runs and from nothing else. An evaluator's own rule can decide only what `regressed`.
+
+### Known limits
+
+- **Two commands at the same moment.** There is no lock. Two processes that measure or amend the same attempt at once can both pass the "not measured yet" check, and the later write wins.
+- **Times have one-second resolution.** A prediction written in the same second as the results is not flagged as written after them.
+- **The untouched-home test compares files.** It detects a change to any file under its fixture home. It cannot detect a read, or a write to an absolute path outside that home. Python may also cache bytecode beside the installed package, as it does for any package.
 
 ## Attaching it to a test
 
@@ -86,7 +94,7 @@ The log reads two formats. Any test that can write one of them per run can be lo
 
 ### JUnit XML
 
-`--format junit` reads the `testcase` elements of a JUnit report, as `pytest --junitxml`, Gradle, Maven, Jest and most runners write it. A case is `classname::name`. Characters outside `A-Z a-z 0-9 _ . : / @ # [ ] ( ) = , + -` become `_`. A report does not say what it measured, so `--benchmark`, `--revision` and `--baseline-revision` are your statement and the view marks them `(stated)`.
+`--format junit` reads the `testcase` elements of a JUnit report, as `pytest --junitxml`, Gradle, Maven, Jest and most runners write it. A case is `classname::name`, exactly as the report writes them. A report is refused when a test's id has a character outside `A-Z a-z 0-9 _ . : / @ # [ ] ( ) = , + -` (a space in a parametrised name, for example), or when a test name contains `::` or starts with `:`. Nothing is replaced, so two different tests never become one case. Rename the test, or convert the report to the evaluation JSON below with ids of your own. A report does not say what it measured, so `--benchmark`, `--revision` and `--baseline-revision` are your statement and the view marks them `(stated)`.
 
 ### Evaluation JSON (`sim.eval_result.v2`)
 
@@ -107,18 +115,18 @@ For any other evaluator, write one document per run. A project with its own resu
 | Key | Meaning |
 | --- | --- |
 | `evaluator_id`, `benchmark_id` | Required. Which evaluator ran, over which set of cases. Both must be equal in the two runs. |
-| `cases` | Required. Case name to `pass`, `fail` or `skip`. Both runs must list the same names. |
-| `instrument` | Optional. Short strings (usually hashes) naming what did the measuring. Every entry must be equal in the two runs, or the pair is refused. |
+| `cases` | Required. Case name to `pass`, `fail` or `skip`. Both runs must list the same names. A name uses the JUnit alphabet above, with no spaces. |
+| `instrument` | Optional. Short strings (usually hashes) naming what did the measuring. Every entry must be equal in the two runs, or the pair is refused. A value that is not a string is refused. |
 | `labels` | Optional. Short strings shown in the view, such as a model name. They may differ between the two runs. The view marks an attempt whose benchmark, instrument or labels differ from the newest attempt's as `DIFFERENT SETTING`. |
 | `candidate_ref` | Optional. The revision that was measured. |
 | `uncommitted_edits` | Optional. `true` when the measured tree had edits its revision does not name. |
 | `measured_at` | Optional. When the run finished, as `2026-01-31T12:00:00Z`. Without it the file's modification time is used. |
 | `source_sha256` | Optional. For a converted document: the hash of the evaluator's own results file. Without it the document itself is hashed. |
-| `detail` | Optional. Case name to a short text shown in place of the bare status, such as `pass 4/5`. |
-| `comparison` | Optional, in the run with the change only: `{"rule": "<name>", "regressed": [...], "improved": [...]}` when the evaluator has its own rule for what regressed. The view names the rule. An `improved` case must still not pass in the baseline and pass now. |
-| `stated_by_author` | Optional. Names of `revision`, `benchmark`, instrument or label entries that a person supplied and the evaluator did not record. |
+| `detail` | Optional. Case name to a share such as `4/5` (digits, a slash, digits), shown after the status as `pass 4/5`. Any other text is refused. |
+| `comparison` | Optional, in the run with the change only: `{"rule": "<name>", "regressed": [...]}` when the evaluator has its own rule for what regressed. The view names the rule. A case that did not pass in the baseline and passes now cannot be listed as regressed. |
+| `stated_by_author` | Optional. Names of `revision`, `benchmark`, instrument or label entries that a person supplied and the evaluator did not record. In the baseline's document only `revision` has an effect: it marks the baseline revision as stated. |
 
-Unknown keys are refused. Without `comparison`, the log's own rule applies (`sim-default`): regressed is a pass that no longer passes, a fail that became a skip, or a skip that became a fail; improved is anything that did not pass and now passes.
+Unknown keys are refused. Without `comparison`, the log's own rule for what regressed applies (`sim-default`): a pass that no longer passes, a fail that became a skip, or a skip that became a fail. What improved is never the evaluator's to say: a case improved when it did not pass in the baseline and passes now.
 
 ### For agents
 
