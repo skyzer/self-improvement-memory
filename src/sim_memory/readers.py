@@ -23,7 +23,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping
 
-from .core import DEFAULT_RULE, PASS, SKIP, STATUSES, TIME_FORMAT, SimError, case_name, default_regressed, public_name, public_text, utc
+from .core import DEFAULT_RULE, PASS, SKIP, STATUSES, TIME_FORMAT, SimError, case_name, default_regressed, identifier, short_text, utc
 
 EVAL_SCHEMA = "sim.eval_result.v2"
 EVAL_REQUIRED = {"schema", "evaluator_id", "benchmark_id", "cases"}
@@ -60,8 +60,8 @@ def _labels(value: Any, *, what: str) -> dict[str, str]:
     if not isinstance(value, dict):
         raise SimError(f"{what} must be an object of short strings")
     for key, text in value.items():
-        public_name(key, what=f"a key of {what}")
-        if not isinstance(text, str) or (text and public_text(text, what=f"{what}.{key}", limit=200) != text):
+        identifier(key, what=f"a key of {what}")
+        if not isinstance(text, str) or (text and short_text(text, what=f"{what}.{key}", limit=200) != text):
             raise SimError(f"{what}.{key} must be a short string without leading, trailing or repeated white space")
     return dict(sorted(value.items()))
 
@@ -100,11 +100,11 @@ def _eval_document(path: Path) -> dict[str, Any]:
     if not isinstance(stated, list) or not all(isinstance(name, str) and name in known for name in stated):
         raise SimError(f"{path.name}: stated_by_author may name only {', '.join(sorted(known))}")
     return {
-        "evaluator": public_name(document["evaluator_id"], what=f"evaluator_id in {path.name}"),
-        "benchmark": public_name(document["benchmark_id"], what=f"benchmark_id in {path.name}"),
+        "evaluator": identifier(document["evaluator_id"], what=f"evaluator_id in {path.name}"),
+        "benchmark": identifier(document["benchmark_id"], what=f"benchmark_id in {path.name}"),
         "instrument": instrument,
         "labels": labels,
-        "revision": public_name(document["candidate_ref"], what=f"candidate_ref in {path.name}") if document.get("candidate_ref", "") != "" else "",
+        "revision": identifier(document["candidate_ref"], what=f"candidate_ref in {path.name}") if document.get("candidate_ref", "") != "" else "",
         "uncommitted_edits": document.get("uncommitted_edits", False),
         "cases": cases,
         "detail": dict(detail),
@@ -126,7 +126,7 @@ def _supplied(comparison: Any, before: Mapping[str, str], after: Mapping[str, st
     wrong = sorted(name for name in regressed if before[name] != PASS and after[name] == PASS)
     if wrong:
         raise SimError(f"{where}: comparison calls {', '.join(wrong[:5])} regressed, but it did not pass in the baseline and passes now")
-    return public_name(comparison["rule"], what="comparison.rule"), sorted(set(regressed))
+    return identifier(comparison["rule"], what="comparison.rule"), sorted(set(regressed))
 
 
 def read_eval_json(results: Path, baseline: Path) -> dict[str, Any]:
@@ -195,7 +195,7 @@ def read_junit(results: Path, baseline: Path, *, benchmark: str = "", revision: 
         "results_time": utc(results.stat().st_mtime), "results_time_from": "file",
         "setting": {
             "evaluator": JUNIT, "instrument": {}, "labels": {}, "uncommitted_edits": [], "comparison_rule": DEFAULT_RULE,
-            **{key: public_name(value, what=f"--{key.replace('_', '-')}") if value else "" for key, value in stated.items()},
+            **{key: identifier(value, what=f"--{key.replace('_', '-')}") if value else "" for key, value in stated.items()},
             "stated_by_author": sorted(key for key in stated if stated[key]),
         },
     }

@@ -20,10 +20,8 @@ in those words.
 times are clock times.  When the results are the older of the two the view
 says the prediction was written after the results.
 
-**Text matching a short list of private-looking patterns is refused.**  Only
-case names, statuses, hashes and the author's own short text are written, and
-each is checked against the patterns in ``_PRIVATE``.  It is a pattern check,
-not a guarantee.
+**The store keeps what it is given.**  Case names, statuses, hashes and the
+author's own short text are written as they are; put no secret in them.
 
 This code writes only inside its store directory, and reads only the store
 and the two results files it is given.
@@ -60,42 +58,28 @@ ID_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:/@#\[\]()=,+-]{0,299}$")
 PROBLEM_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,79}$")
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
-_PRIVATE = (
-    ("a path on someone's machine", re.compile(r"(?:^|[\s'\"(\[=:])(?:~|/(?:Users|home|var|tmp|private|etc|root|opt))/|(?<![A-Za-z0-9])[A-Za-z]:[\\/]")),
-    ("an email address", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
-    ("a phone number", re.compile(r"(?<!\w)\+\d(?:[ ().-]*\d){6,14}(?!\w)")),
-    ("a call id", re.compile(r"\b(?:call|CA|RE|SM)[_-]?[0-9a-fA-F]{16,}\b")),
-    ("a key", re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[po]_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,})")),
-)
 
 
 class SimError(ValueError):
     """The log refuses this; the message says why."""
 
 
-def _not_private(text: str, *, what: str) -> str:
-    for label, pattern in _PRIVATE:
-        if pattern.search(text):
-            raise SimError(f"{what} looks like it contains {label}; text matching that pattern is refused")
-    return text
-
-
-def public_text(value: Any, *, what: str, limit: int = 600) -> str:
-    """The author's free text with its white space collapsed, or a refusal when it matches a private pattern."""
+def short_text(value: Any, *, what: str, limit: int = 600) -> str:
+    """The author's free text with its white space collapsed."""
 
     text = " ".join(value.split()) if isinstance(value, str) else ""
     if not text or len(text) > limit:
         raise SimError(f"{what} must be text of 1 to {limit} characters")
-    return _not_private(text, what=what)
+    return text
 
 
-def public_name(value: Any, *, what: str) -> str:
+def identifier(value: Any, *, what: str) -> str:
     """An id or a key exactly as given, or a refusal: an evaluator, a benchmark, a revision, a rule, a label key."""
 
     if not isinstance(value, str) or not NAME_RE.fullmatch(value):
         raise SimError(f"{what} {repr(value)[:80]} is not a plain identifier "
                        "(letters, digits and _ . : / @ # [ ] ( ) = , + - with no spaces, starting with a letter, a digit or _)")
-    return _not_private(value, what=what)
+    return value
 
 
 def case_name(value: Any, *, what: str) -> str:
@@ -110,11 +94,11 @@ def case_name(value: Any, *, what: str) -> str:
     if not isinstance(value, str) or not 1 <= len(value) <= 300 or value != value.strip() or not value.isprintable():
         raise SimError(f"{what} {repr(value)[:80]} is not a case name: one line of printable text, 1 to 300 characters, "
                        "with no white space at either end")
-    return _not_private(value, what=what)
+    return value
 
 
 def repository_path(value: Any) -> str:
-    text = public_text(value, what="--file", limit=260)  # as written, so C:\Users\... is seen before any rewrite
+    text = short_text(value, what="--file", limit=260)
     parts = Path(text.replace("\\", "/")).parts
     if text.startswith(("/", "\\", "~")) or ".." in parts or re.match(r"[A-Za-z]:", text):
         raise SimError(f"--file {text!r} must be a path inside the repository")
@@ -193,8 +177,8 @@ def _prediction(*, problem: str, what: str, files: Sequence[str], predicted: Seq
     if not predicted:
         raise SimError("name at least one case the change is expected to fix")
     return {
-        "problem": public_text(problem, what="--problem"),
-        "what": public_text(what, what="--what"),
+        "problem": short_text(problem, what="--problem"),
+        "what": short_text(what, what="--what"),
         "files": sorted({repository_path(path) for path in files}),
         "predicted": sorted({case_name(item, what="--predict") for item in predicted}),
         "predicted_at": utc(),
@@ -289,7 +273,7 @@ def measure(store: Path, attempt_id: str, *, reading: Mapping[str, Any], kept: b
 
     attempt = unmeasured(store, attempt_id)
     now = utc()
-    decided = {"kept": bool(kept), "at": now, "note": public_text(note, what="--note") if note else ""}
+    decided = {"kept": bool(kept), "at": now, "note": short_text(note, what="--note") if note else ""}
     attempt["measured"] = {
         "at": now,
         "setting": reading["setting"],

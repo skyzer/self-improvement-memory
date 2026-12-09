@@ -14,7 +14,7 @@ The package has one job now: an experiment log for changes measured by a test. I
 - **The store lock** (`sim_memory.locking`) and the four shared JSON files (`ledger.json`, `proposals.json`, `quarantine.json`, `directives.json`). The store is one file per attempt.
 - **Project-specific readers** (`replay-pack`, `workflow-replay`) and `sim_memory.ingesters`. A project converts its own results to the evaluation JSON document.
 - **The global store** in the home directory and the `SIM_STORE_DIR` variable. The store is `./sim-log` or `--store`.
-- **`--allow-private-prose`**. Text matching the listed private-looking patterns is always refused.
+- **`--allow-private-prose` and the private-text check.** Text is no longer checked for paths, addresses, phone numbers or keys; the store keeps what it is given.
 - **The benchmark** (`evals/`, `docs/EVALUATION.md`) and its numbers in the README. It measured the removed parts.
 
 ### Changed

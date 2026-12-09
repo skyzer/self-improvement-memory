@@ -180,7 +180,6 @@ class LogTest(unittest.TestCase):
             "source_sha256 must be": {"source_sha256": "abc"},
             "different keys": {"labels": {"harness_sha256": "x"}},
             "stated_by_author may name only": {"stated_by_author": ["cases"]},
-            "a phone number": {"labels": {"engine": "rang +94770000000"}},
         }
         refused = list(refused.items()) + [
             # a case name is one line of printable text, taken exactly as written: nothing is trimmed into another name
@@ -190,7 +189,6 @@ class LogTest(unittest.TestCase):
             ("is not a case name", {"cases": BEFORE | {"case\u00a003": "pass"}}),  # a no-break space is not printable text
             ("is not a case name", {"cases": BEFORE | {"": "pass"}}),
             ("is not a case name", {"cases": BEFORE | {"c" * 301: "pass"}}),
-            ("an email address", {"cases": BEFORE | {"test_signup[someone@example.com]": "pass"}}),
             # ids and keys stay plain identifiers
             ("not a plain identifier", {"candidate_ref": 7}),
             ("not a plain identifier", {"evaluator_id": " fixture-eval"}),
@@ -269,8 +267,7 @@ class LogTest(unittest.TestCase):
         self.assertEqual(list(self.stored()), [f"{attempt}.json"])
         sim.amend(self.store, attempt, problem="other-problem", what="Another change", files=[])
         self.assertIn("## other-problem\n- " + attempt + ": Another change\n    predicted to fix (1): case_01:guard", sim.view(self.store))
-        for message, arguments in {"nothing to amend": {}, "a phone number": {"what": "rang +94770000000"},
-                                   "at least one": {"predicted": []}}.items():
+        for message, arguments in {"nothing to amend": {}, "at least one": {"predicted": []}}.items():
             with self.subTest(message), self.assertRaisesRegex(sim.SimError, message):
                 sim.amend(self.store, attempt, **arguments)
         self.assertEqual(sim.load_attempts(self.store)[0]["what"], "Another change")
@@ -439,22 +436,13 @@ class LogTest(unittest.TestCase):
 
     # -- what reaches the store -------------------------------------------------
 
-    def test_text_that_looks_private_is_refused_before_anything_is_written(self) -> None:
+    def test_a_malformed_prediction_is_refused_before_anything_is_written(self) -> None:
         refused = [
-            ("a path on someone's machine", {"what": "see /Users/someone/evidence/results.json"}),
-            ("a path on someone's machine", {"what": "see D:/work/results.json"}),
-            ("a path on someone's machine", {"files": ["C:\\Users\\someone\\project\\client.py"]}),  # seen before any slash is rewritten
-            ("a path on someone's machine", {"files": ["D:/work/project/client.py"]}),
-            ("an email address", {"what": "reported by someone@example.com"}),
-            ("a phone number", {"what": "the caller on +94770000000"}),
-            ("a phone number", {"what": "Call +1 (202) 555-0123"}),
-            ("a phone number", {"what": "Call +44 20 7946 0958."}),
-            ("a call id", {"what": "from call_0123456789abcdef0123"}),
-            ("a key", {"what": "with " + "glpat-" + "x" * 20}),
-            ("--problem looks like it contains a key", {"problem": "glpat-" + "x" * 20}),  # a slug, and still checked
             ("is not a case name", {"predicted": [" case_01:guard "]}),  # not trimmed into a name that would match
             ("is not a case name", {"predicted": ["case_01:guard\n"]}),
             ("inside the repository", {"files": ["../outside.py"]}),
+            ("inside the repository", {"files": ["/Users/someone/project/client.py"]}),
+            ("inside the repository", {"files": ["D:/work/project/client.py"]}),
             ("inside the repository", {"files": ["C:client.py"]}),
             ("inside the repository", {"files": ["\\\\server\\share\\client.py"]}),
             ("slug", {"problem": "Not A Slug"}),
@@ -468,10 +456,23 @@ class LogTest(unittest.TestCase):
                 with self.assertRaisesRegex(sim.SimError, message):
                     sim.predict(self.store, **arguments)
         self.assertFalse(self.store.exists())
-        attempt = self.predict("case_01:guard")
-        with self.assertRaisesRegex(sim.SimError, "a phone number"):
-            self.measure(attempt, BEFORE, kept=True, note="rang +94770000000 to check")
-        self.assertIsNone(sim.load_attempts(self.store)[0]["measured"])
+
+    def test_text_and_names_are_kept_as_given(self) -> None:
+        """No content check: an address, a route or a number in a name or a note is stored as it is."""
+
+        names = {("tests.test_api", "test_get[GET /home/feed]"): "fail",
+                 ("tests.test_api", "test_signup[someone@example.com]"): "fail",
+                 ("tests.test_api", "test_ok"): "pass"}
+        after = {name: "pass" for name in names}
+        attempt = sim.predict(self.store, problem="feed-route-404", what="Serve /home/feed again; reported by someone@example.com",
+                              files=["src/routes.py"],
+                              predicted=["tests.test_api::test_get[GET /home/feed]", "tests.test_api::test_signup[someone@example.com]"])["id"]
+        reading = sim.read_junit(self.junit("after", after), self.junit("before", names))
+        record = sim.measure(self.store, attempt, reading=reading, kept=True, note="checked with +94770000000")
+        self.assertEqual([row["id"] for row in record["measured"]["fixed"]],
+                         ["tests.test_api::test_get[GET /home/feed]", "tests.test_api::test_signup[someone@example.com]"])
+        self.assertEqual(record["decided"]["note"], "checked with +94770000000")
+        self.assertIn("someone@example.com", record["what"])
 
     # -- JUnit reports ---------------------------------------------------------
 
@@ -527,8 +528,6 @@ class LogTest(unittest.TestCase):
         renamed = self.junit("b10", {("tests", "test[x_y]"): "pass"})
         with self.assertRaisesRegex(sim.SimError, "must ask the same cases \\(differs: tests::test\\[x y\\], tests::test\\[x_y\\]\\)"):
             sim.read_junit(renamed, self.junit("b11", {("tests", "test[x y]"): "fail"}))
-        with self.assertRaisesRegex(sim.SimError, "a path on someone's machine"):
-            sim.read_junit(self.junit("b6", {("tests", "test[/Users/someone/x]"): "pass"}), good)
 
     def test_a_runners_own_test_names_are_cases_exactly_as_the_report_writes_them(self) -> None:
         # A Jest-style report (sentences for names), a pytest id with a space and a comma, and a name holding "::".
@@ -680,7 +679,8 @@ class NothingOutsideTheStoreTest(unittest.TestCase):
         run(0, "view")
         run(0, "view", "--problem", "hangup-during-pause")
         # ... and the refusals
-        run(2, "predict", "--problem", "hangup-during-pause", "--what", "see ~/.claude/settings.json", "--predict", "case_01:guard")
+        run(2, "predict", "--problem", "Not A Slug", "--what", "see ~/.claude/settings.json", "--predict", "case_01:guard")
+        run(0, "predict", "--problem", "hangup-during-pause", "--what", "see ~/.claude/settings.json", "--predict", "case_01:guard")
         run(2, "amend", first, "--what", "too late")
         run(2, "withdraw", first)
         run(2, "measure", first, "--results", str(self.inputs / "after.json"), "--baseline", str(self.inputs / "before.json"), "--kept")
@@ -700,7 +700,7 @@ class NothingOutsideTheStoreTest(unittest.TestCase):
                 self.assertEqual(self.tree(without=where), before)
                 for memory, content in self.MEMORY.items():
                     self.assertEqual((self.home / memory).read_text(encoding="utf-8"), content)
-                self.assertEqual(sorted(path.suffix for path in where.iterdir()), [".json"] * 3)
+                self.assertEqual(sorted(path.suffix for path in where.iterdir()), [".json"] * 4)
         self.assertFalse((self.home / ".sim").exists())
 
     def test_a_store_whose_parent_is_missing_is_refused_and_the_parent_is_not_created(self) -> None:
