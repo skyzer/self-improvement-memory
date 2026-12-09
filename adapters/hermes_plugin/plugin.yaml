@@ -1,9 +1,0 @@
-name: sim-memory
-version: 0.1.0
-description: "Self-Improvement Memory (arXiv:2611.18856v1) for Hermes skill & harness evolution with provenance, pre-committed predictions, and quarantine separation."
-author: "Artur Schaback"
-kind: standalone
-provides_hooks:
-  - on_session_start
-  - on_skill_lifecycle
-  - post_compaction

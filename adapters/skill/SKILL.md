@@ -1,32 +1,34 @@
 ---
 name: self-improvement-memory
-description: Track verified harness, prompt, skill, and replay-pack experiments across model and dataset shifts using SIM (arXiv:2611.18856v1).
+description: Optional experiment log for a change you are judging with a test. Read earlier attempts at the same problem, write down what the change should fix, then record what the test measured and whether you kept it. Not a memory, and it changes nothing about how you use yours.
 ---
 
-# Self-Improvement Memory (SIM)
+# Experiment log for test-measured changes
 
-Use SIM whenever you modify an **agent harness**: system prompts, tool wrappers, parsers, completion/end-call gates, replay packs, CI/review harnesses, hooks, or reusable skills.
+Use this when you are already running a test to judge a change and the outcome is worth leaving for whoever meets the same problem next. That includes a change you dropped. Nothing requires an entry.
 
-Keep operational facts/preferences strictly separate in `directives.json`. Never mix unverified narrative notes into verified `ledger.json`.
+This log is separate from your memory. Keep using your memory, notes and instruction files exactly as before. The log holds experiments only, and `sim-mem` writes inside its store directory and nowhere else.
 
-## Workflow
+1. Read what was tried: `sim-mem view` (add `--problem <slug>` for one problem). Reuse a problem's slug when your change addresses the same failure.
+2. Before you run the test with the change, write down what you expect it to fix:
 
-1. **Read verified SIM first (before proposing edits):**
-   - Call MCP `sim_read_context(workspace="<repo>", mode="paper")` or run `sim-mem --workspace <repo> render --mode paper`.
-   - Follow Appendix D.2: inspect the **domain, benchmark, and model** provenance of every attempt before relying on it. Reuse the rationale, reassess the implementation on a new model or task suite, and do not repeat tested dead ends without new evidence.
+   ```bash
+   sim-mem predict --problem <slug> --what "<the change, in a sentence>" --file <repository/path> --predict <case>
+   ```
 
-2. **Pre-commit your hypothesis BEFORE running evaluations:**
-   - Call `sim_propose(...)` or `sim-mem --workspace <repo> propose --problem P# (or --new-problem "...") --what "..." --file <relpath> --predict <case_id> --benchmark <bench> --evaluator <eval> --candidate <rev>`.
-   - Predictions are sealed in an immutable SHA-256 envelope (`proposals.json`). Never alter predictions after running tests.
+   It prints the attempt's id. Correct a typo with `sim-mem amend <attempt> ...` or remove the attempt with `sim-mem withdraw <attempt>`; both work only until it is measured.
+3. Run the test without the change and with it. Keep both results files.
+4. Record the measurement and your decision. One of `--kept` and `--dropped` is required:
 
-3. **Run the objective evaluator and ingest the artifact:**
-   - Run your replay pack, workflow decision replay, pytest (`--junitxml`), or benchmark harness.
-   - Ingest via `sim_ingest_eval(...)` or `sim-mem --workspace <repo> ingest --proposal PROP-# --format <replay-pack|workflow-replay|pytest-junit|eval-json> --artifact <file> [--baseline-artifact <file>] [--accepted|--rejected]`.
-   - Crashed, all-skip, dirty-without-digest, or instrument-mismatched runs automatically route to `quarantine.json` and never pollute verified `ledger.json`.
+   ```bash
+   sim-mem measure <attempt> --format junit --results <with-the-change.xml> --baseline <without-it.xml> --dropped --note "<why>"
+   ```
 
-4. **Carrying across model or benchmark switches:**
-   - Run `sim-mem --store <src> carry --dest <dst> --into-domain ... --into-benchmark ... --into-model ...`.
-   - Inherited entries retain original provenance and are flagged `INHERITED_UNVERIFIED_ON_TARGET` until re-verified on the target setting.
+   `--format eval-json` (the default) reads the `sim.eval_result.v2` document described in the README. The tool only reads results and never runs a test.
 
-5. **Privacy boundary:**
-   - Public/git-tracked ledgers accept only opaque case IDs, enumerated statuses/judges, SHA-256 digests, relative repo paths, and sanitized prose. Never record audio, transcripts, customer names, phone numbers, emails, call IDs, secrets, or local absolute paths.
+## Reading the view
+
+- `measured` is computed from the two results files. `decided` is what the author said. A kept change is one that stayed in the tree, which is a different fact from one that fixed what it predicted.
+- An attempt marked `DIFFERENT SETTING` was measured with another benchmark, instrument or label than the newest one. Reuse its reasoning and measure again before relying on its numbers.
+- An attempt marked `PREDICTION WRITTEN AFTER THE RESULTS` describes results its author could already see.
+- A dropped attempt tells you what not to repeat. Try that direction again only with new evidence, and open a new problem slug when no existing one explains the failure.

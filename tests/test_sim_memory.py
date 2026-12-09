@@ -1,757 +1,575 @@
-"""Comprehensive unit, contract, privacy, concurrency, and ingester tests for SIM."""
+"""The experiment log: what it records, what it refuses, and what it never touches.
+
+Every results document here is a fixture with made-up case names.  No evaluator runs.
+"""
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
-import multiprocessing
+import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "evals"))
 
-from sim_memory.core import (
-    ConflictError,
-    EvalOutcome,
-    NotFoundError,
-    SIMError,
-    SIMStore,
-    namespace_case_id,
-)
-from sim_memory.ingesters import (
-    GENERIC_EVAL_SCHEMA,
-    REPLAY_PACK_RESULTS_SCHEMA,
-    compare_replay_statuses,
-    parse_eval_json,
-    parse_pytest_junit,
-    parse_replay_pack_results,
-    parse_workflow_decision_replay,
-    workflow_evaluator_id,
-)
-from sim_memory.mcp_server import process_jsonrpc_request
-from sim_memory.migrate import migrate_claude_memory_dir, migrate_hermes_curator_ledger
-from sim_memory.privacy import PrivacyViolationError, validate_public_prose
-from crsi_tasks import verify_case
-from live_crsi_eval import _check_safe_ast, _sandbox_command, evaluate_harness_isolated, exact_wilcoxon_signed_rank_p
+import sim_memory as sim  # noqa: E402
+from sim_memory import cli  # noqa: E402
+
+BEFORE = {"case_01:guard": "fail", "case_01:latency": "pass", "case_02:guard": "pass", "case_02:language": "skip"}
+INSTRUMENT = {"manifest_sha256": "a" * 64, "harness_sha256": "b" * 64}
 
 
-def _concurrent_worker(store_dir: str, worker_id: int, count: int) -> None:
-    sys.path.insert(0, str(ROOT / "src"))
-    from sim_memory.core import SIMStore
-
-    store = SIMStore(Path(store_dir), public_safe=True, lock_timeout=15.0)
-    for i in range(count):
-        store.propose(
-            problem_name=f"concurrent problem {worker_id}",
-            what=f"worker {worker_id} attempt {i}",
-            files=[f"src/mod_{worker_id}.py"],
-            predicted=[f"case_{worker_id}_{i}"],
-            benchmark_id="stress",
-            evaluator_id="eval.v1",
-            candidate_ref=f"rev-{worker_id}-{i}",
-            round_num=i + 1,
-        )
+def block(text: str, attempt: str) -> str:
+    """One attempt's lines in the view."""
+    start = text.index(f"- {attempt}:")
+    ends = [position for position in (text.find("\n- ", start), text.find("\n## ", start)) if position != -1]
+    return text[start:min(ends)] if ends else text[start:]
 
 
-class SIMCoreContractTests(unittest.TestCase):
+class LogTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-        self.store = SIMStore(self.root / ".sim", public_safe=True)
-        self.store.init(domain="coding", benchmark="tb2.1", model="opus-5.5", provider="anthropic")
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.tmp = Path(directory.name)
+        self.store = self.tmp / "store"
 
-    def tearDown(self) -> None:
-        self.tmp.cleanup()
+    def document(self, name: str, cases: dict, **overrides) -> Path:
+        document = {"schema": sim.EVAL_SCHEMA, "evaluator_id": "fixture-eval", "benchmark_id": "fixture-pack",
+                    "instrument": INSTRUMENT, "candidate_ref": {"before": "1" * 40, "after": "2" * 40}.get(name, "3" * 40),
+                    "cases": cases} | overrides
+        path = self.tmp / f"{name}.json"
+        path.write_text(json.dumps({key: value for key, value in document.items() if value is not None}), encoding="utf-8")
+        return path
 
-    def _write_eval(self, name: str, cases: dict[str, str], *, benchmark: str = "tb2.1", evaluator: str = "pytest.v1", candidate: str = "rev-a1") -> Path:
-        p = self.root / name
-        p.write_text(
-            json.dumps({
-                "schema": GENERIC_EVAL_SCHEMA,
-                "benchmark_id": benchmark,
-                "evaluator_id": evaluator,
-                "candidate_ref": candidate,
-                "cases": cases,
-                "model": "opus-5.5",
-                "domain": "coding",
-            }),
-            encoding="utf-8",
-        )
-        return p
+    def predict(self, *predicted: str, problem: str = "hangup-during-pause", what: str = "Wait for sustained silence") -> str:
+        return sim.predict(self.store, problem=problem, what=what, files=["src/agent.py"], predicted=predicted)["id"]
 
-    def test_precommitment_and_tamper_detection(self) -> None:
-        prop = self.store.propose(
-            problem_name="premature completion without verification",
-            what="Add execution gating interlock before task completion",
-            files=["apps/voice/gate.py"],
-            predicted=["case-a", "case-b"],
-            benchmark_id="tb2.1",
-            evaluator_id="pytest.v1",
-            candidate_ref="rev-a1",
-        )
-        # Tamper with predicted[] on disk after proposal.
-        doc = json.loads(self.store.proposals_path.read_text(encoding="utf-8"))
-        doc["proposals"][prop["proposal_id"]]["predicted"] = ["tb2.1::case-a"]
-        self.store.proposals_path.write_text(json.dumps(doc), encoding="utf-8")
+    def measure(self, attempt: str, after: dict, *, kept: bool, before: dict = BEFORE, note: str = "", **overrides) -> dict:
+        reading = sim.read_eval_json(self.document("after", after, **overrides), self.document("before", before))
+        return sim.measure(self.store, attempt, reading=reading, kept=kept, note=note)
 
-        ev_path = self._write_eval("ev.json", {"case-a": "pass", "case-b": "fail"})
-        outcome = parse_eval_json(ev_path)
-        with self.assertRaises(ConflictError):
-            self.store.record_evaluated_outcome(proposal_id=prop["proposal_id"], outcome=outcome, accepted=True)
+    def stored(self) -> dict[str, bytes]:
+        return {path.name: path.read_bytes() for path in self.store.iterdir()}
 
-    def test_candidate_and_benchmark_binding_and_idempotency(self) -> None:
-        prop = self.store.propose(
-            problem_name="json quote escaping failure",
-            what="Escape nested quotes before json.loads",
-            files=["src/parser.py"],
-            predicted=["case-1", "case-2"],
-            benchmark_id="tb2.1",
-            evaluator_id="pytest.v1",
-            candidate_ref="rev-111",
-        )
-        wrong_cand = parse_eval_json(self._write_eval("wrong.json", {"case-1": "pass", "case-2": "pass"}, candidate="rev-999"))
-        with self.assertRaises(ConflictError):
-            self.store.record_evaluated_outcome(proposal_id=prop["proposal_id"], outcome=wrong_cand, accepted=True)
+    # -- measured is computed, decided is stated -----------------------------
 
-        good_path = self._write_eval("good.json", {"case-1": "pass", "case-2": "fail"}, candidate="rev-111")
-        good = parse_eval_json(good_path)
-        res1 = self.store.record_evaluated_outcome(proposal_id=prop["proposal_id"], outcome=good, accepted=True)
-        self.assertEqual(res1["destination"], "ledger")
-        self.assertEqual(res1["attempt"]["fixed"], ["tb2.1::case-1"])
-        self.assertEqual(res1["attempt"]["missed"], ["tb2.1::case-2"])
-        self.assertFalse(res1["idempotent"])
+    def test_a_change_kept_although_it_fixed_nothing_reads_as_exactly_that(self) -> None:
+        attempt = self.predict("case_01:guard")
+        record = self.measure(attempt, BEFORE, kept=True)
 
-        # Re-ingesting identical artifact is idempotent.
-        res2 = self.store.record_evaluated_outcome(proposal_id=prop["proposal_id"], outcome=good, accepted=True)
-        self.assertTrue(res2["idempotent"])
+        self.assertEqual(record["measured"]["fixed"], [])
+        self.assertEqual(record["measured"]["missed"], [{"id": "case_01:guard", "was": "fail", "now": "fail"}])
+        self.assertEqual(record["decided"]["kept"], True)
+        text = sim.view(self.store)
+        self.assertIn("measured: 0 of 1 predicted fixed, 1 missed", text)
+        self.assertIn("decided: KEPT by the author, although nothing predicted was fixed", text)
+        self.assertNotIn("ACCEPTED", text.upper())
+        self.assertNotIn("VERIFIED", text.upper())
 
-        # Conflicting second artifact for same proposal is refused.
-        other = parse_eval_json(self._write_eval("other.json", {"case-1": "pass", "case-2": "pass"}, candidate="rev-111"))
-        with self.assertRaises(ConflictError):
-            self.store.record_evaluated_outcome(proposal_id=prop["proposal_id"], outcome=other, accepted=True)
+    def test_fixed_means_it_did_not_pass_in_the_baseline_and_passes_now(self) -> None:
+        attempt = self.predict("case_01:guard", "case_01:latency", "case_02:language", "case_09:absent")
+        after = {"case_01:guard": "pass", "case_01:latency": "pass", "case_02:guard": "fail", "case_02:language": "pass"}
+        measured = self.measure(attempt, after, kept=False)["measured"]
 
-    def test_quarantine_and_pending_excluded_from_paper_and_full_views(self) -> None:
-        self.store.add_quarantine_item(
-            kind="legacy_harness_note",
-            summary="Unverified folk rule about retries",
-            source="legacy:note.md",
-            source_sha256="a" * 64,
-        )
-        self.store.propose(
-            problem_name="unverified pending hypothesis",
-            what="Pending edit not yet evaluated",
-            files=["src/a.py"],
-            predicted=["c1"],
-            benchmark_id="tb2.1",
-            evaluator_id="pytest.v1",
-            candidate_ref="rev-p1",
-        )
-        paper = self.store.render(mode="paper")["text"]
-        full = self.store.render(mode="full")["text"]
-        audit = self.store.render(mode="audit")["text"]
-        self.assertNotIn("Unverified folk rule", paper)
-        self.assertNotIn("Pending edit not yet evaluated", paper)
-        self.assertNotIn("Unverified folk rule", full)
-        self.assertIn("UNVERIFIED / QUARANTINED", audit)
-        self.assertIn("Unverified folk rule", audit)
-        self.assertIn("PENDING PROPOSALS", audit)
+        self.assertEqual([row["id"] for row in measured["fixed"]], ["case_01:guard", "case_02:language"])
+        self.assertEqual(measured["already_passing"], ["case_01:latency"])
+        self.assertEqual(measured["missed"], [{"id": "case_09:absent", "was": "not asked", "now": "not asked"}])
+        self.assertEqual(measured["regressed"], [{"id": "case_02:guard", "was": "pass", "now": "fail"}])
+        self.assertEqual(measured["also_improved"], [])
+        self.assertEqual(measured["counts"], {"pass": 3, "fail": 1, "skip": 0})
+        text = sim.view(self.store)
+        self.assertIn("decided: DROPPED by the author", text)
+        self.assertIn("regressed: case_02:guard (pass -> fail)", text)
+        self.assertIn("compared by sim-default", text)
 
-    def test_carry_preserves_provenance_and_marks_needs_target_verification(self) -> None:
-        prop = self.store.propose(
-            problem_name="premature completion",
-            what="Require execution evidence before completion",
-            files=["src/gate.py"],
-            predicted=["t1"],
-            benchmark_id="tb2.1",
-            evaluator_id="pytest.v1",
-            candidate_ref="rev-s1",
-            model="opus-5.5",
-        )
-        ev = parse_eval_json(self._write_eval("s1.json", {"t1": "pass"}, candidate="rev-s1"))
-        self.store.record_evaluated_outcome(proposal_id=prop["proposal_id"], outcome=ev, accepted=True)
-        self.store.add_quarantine_item(kind="legacy", summary="should not copy", source="x", source_sha256="b" * 64)
+    def test_the_librarys_own_rule_counts_a_fail_that_became_a_skip_as_regressed(self) -> None:
+        before = {"a": "pass", "b": "fail", "c": "skip", "d": "fail", "e": "skip", "f": "pass"}
+        after = {"a": "skip", "b": "skip", "c": "fail", "d": "pass", "e": "pass", "f": "pass"}
+        measured = self.measure(self.predict("d"), after, before=before, kept=True)["measured"]
+        self.assertEqual([row["id"] for row in measured["regressed"]], ["a", "b", "c"])
+        self.assertEqual([row["id"] for row in measured["fixed"] + measured["also_improved"]], ["d", "e"])
+        self.assertIn("decided: KEPT by the author, although 3 regressed", sim.view(self.store))
 
-        dst = SIMStore(self.root / ".sim-target", public_safe=True)
-        info = self.store.carry_to(dst, into_domain="coding", into_benchmark="tb4", into_model="gemini-3.8-flash")
-        self.assertEqual(info["copied_attempts"], 1)
-        self.assertEqual(dst.audit()["needs_target_verification_count"], 1)
-        self.assertEqual(dst.audit()["quarantined_count"], 0)
-        rendered = dst.render(mode="paper")["text"]
-        self.assertIn("INHERITED_UNVERIFIED_ON_TARGET", rendered)
-        self.assertIn("opus-5.5", rendered)
-        self.assertIn("tb2.1::t1", rendered)
+    def test_an_evaluators_own_comparison_is_used_and_named(self) -> None:
+        after = BEFORE | {"case_01:guard": "pass", "case_02:language": "pass"}
+        comparison = {"rule": "fixture-rule", "regressed": ["case_02:guard"], "improved": ["case_01:guard"]}
+        record = self.measure(self.predict("case_01:guard", "case_02:language"), after, kept=True, comparison=comparison,
+                              detail={"case_01:guard": "pass 5/5"})
+        measured = record["measured"]
 
-    def test_merge_problems_preserves_attempts_and_aliases(self) -> None:
-        for idx, pname in enumerate(["problem alpha", "problem beta"], start=1):
-            p = self.store.propose(
-                problem_name=pname,
-                what=f"fix {idx}",
-                files=["src/a.py"],
-                predicted=[f"c{idx}"],
-                benchmark_id="tb2.1",
-                evaluator_id="pytest.v1",
-                candidate_ref=f"rev-{idx}",
-            )
-            ev = parse_eval_json(self._write_eval(f"m{idx}.json", {f"c{idx}": "pass"}, candidate=f"rev-{idx}"))
-            self.store.record_evaluated_outcome(proposal_id=p["proposal_id"], outcome=ev, accepted=True)
-        merged = self.store.merge_problems("P2", "P1")
-        self.assertEqual(merged["id"], "P1")
-        self.assertEqual(len(merged["attempts"]), 2)
-        # Proposing against merged alias P2 resolves transparently to P1.
-        p3 = self.store.propose(
-            problem_id="P2",
-            what="follow-up fix",
-            files=["src/a.py"],
-            predicted=["c3"],
-            benchmark_id="tb2.1",
-            evaluator_id="pytest.v1",
-            candidate_ref="rev-3",
-        )
-        self.assertEqual(p3["problem_id"], "P1")
+        self.assertEqual(measured["fixed"], [{"id": "case_01:guard", "was": "fail", "now": "pass 5/5"}])
+        self.assertEqual(measured["already_passing"], ["case_02:language"])  # the supplied rule did not call it improved
+        self.assertEqual([row["id"] for row in measured["regressed"]], ["case_02:guard"])
+        self.assertEqual(measured["setting"]["comparison_rule"], "fixture-rule")
+        self.assertIn("compared by fixture-rule", sim.view(self.store))
+        refused = {
+            "does not list": {"rule": "r", "regressed": [], "improved": ["case_77:absent"]},
+            "improved means": {"rule": "r", "regressed": [], "improved": ["case_02:guard"]},   # it passed before
+            "calls one case improved": {"rule": "r", "regressed": ["case_01:guard"], "improved": ["case_01:guard"]},
+            "exactly rule": {"rule": "r", "improved": []},
+        }
+        for message, wrong in refused.items():
+            with self.subTest(message), self.assertRaisesRegex(sim.SimError, message):
+                self.measure(self.predict("case_01:guard"), after, kept=True, comparison=wrong)
 
-    def test_privacy_projection_blocks_private_paths_emails_phones_secrets_and_call_ids(self) -> None:
-        bad_samples = [
-            "Fixed path /Users/alice/private/call.wav",
-            "Customer email alice@example.com failed",
-            "Called +14155552671 and hung up",
-            "Secret sk-1234567890abcdefghijklmnop leaked",
-            "Failed on call_0123456789abcdef1234",
-        ]
-        for sample in bad_samples:
-            with self.assertRaises(PrivacyViolationError):
-                validate_public_prose(sample, field="what")
-        with self.assertRaises(PrivacyViolationError):
-            self.store.propose(
-                problem_name="path leak",
-                what="edit",
-                files=["/Users/alice/repo/a.py"],
-                predicted=["c1"],
-                benchmark_id="b",
-                evaluator_id="e",
-                candidate_ref="rev1",
-            )
+    def test_the_decision_is_asked_for_and_never_assumed(self) -> None:
+        attempt = self.predict("case_01:guard")
+        arguments = ["--store", str(self.store), "measure", attempt, "--results", str(self.document("after", BEFORE)),
+                     "--baseline", str(self.document("before", BEFORE))]
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            cli.main(arguments)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            cli.main([*arguments, "--kept", "--dropped"])
+        self.assertIsNone(sim.load_attempts(self.store)[0]["measured"])
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.assertEqual(cli.main([*arguments, "--dropped", "--note", "nothing moved"]), 0)
+        self.assertIn("DROPPED by the author -- nothing moved", printed.getvalue())
+
+    # -- a run that cannot be compared is refused, not recorded ---------------
+
+    def test_two_runs_that_cannot_be_compared_are_refused_and_nothing_is_recorded(self) -> None:
+        refused = {
+            "another evaluator": {"evaluator_id": "other-eval"},
+            "another benchmark": {"benchmark_id": "other-pack"},
+            "another instrument": {"instrument": INSTRUMENT | {"harness_sha256": "f" * 64}},
+            "no instrument recorded": {"instrument": None},
+            "a case fewer": {"cases": {name: status for name, status in BEFORE.items() if name != "case_02:guard"}},
+            "a case more": {"cases": BEFORE | {"case_03:guard": "pass"}},
+            "an unknown status": {"cases": BEFORE | {"case_02:guard": "maybe"}},
+            "a run that measured nothing": {"cases": dict.fromkeys(BEFORE, "skip")},
+        }
+        after = self.document("after", BEFORE)
+        for name, overrides in refused.items():
+            with self.subTest(name):
+                attempt = self.predict("case_01:guard")
+                baseline = self.document("before", overrides.pop("cases", BEFORE), **overrides)
+                with self.assertRaisesRegex(sim.SimError, "not comparable"):
+                    sim.measure(self.store, attempt, reading=sim.read_eval_json(after, baseline), kept=True)
+                self.assertIsNone(sim.load_attempts(self.store)[-1]["measured"])
+        self.assertEqual(sim.view(self.store).count("NOT MEASURED"), len(refused))
+        self.assertNotIn("decided:", sim.view(self.store))
+
+    def test_a_document_that_is_not_the_documented_input_is_refused(self) -> None:
+        good = self.document("before", BEFORE)
+        refused = {
+            "is not a sim.eval_result.v2": {"schema": "sim.eval_result.v1"},
+            "unknown \\['manifest_sha256'\\]": {"manifest_sha256": "a" * 64},
+            "missing \\['benchmark_id'\\]": {"benchmark_id": None},
+            "measured_at must look like": {"measured_at": "yesterday"},
+            "source_sha256 must be": {"source_sha256": "abc"},
+            "different keys": {"labels": {"harness_sha256": "x"}},
+            "stated_by_author may name only": {"stated_by_author": ["cases"]},
+            "detail must give": {"detail": {"case_77:absent": "pass 1/1"}},
+            "a phone number": {"labels": {"engine": "rang +94770000000"}},
+            "not a plain identifier": {"cases": BEFORE | {"case with spaces": "pass"}},
+        }
+        for message, overrides in refused.items():
+            with self.subTest(message), self.assertRaisesRegex(sim.SimError, message):
+                sim.read_eval_json(self.document("after", overrides.pop("cases", BEFORE), **overrides), good)
+        with self.assertRaisesRegex(sim.SimError, "a baseline carries no comparison"):
+            sim.read_eval_json(good, self.document("other", BEFORE, comparison={"rule": "r", "regressed": [], "improved": []}))
+        (self.tmp / "broken.json").write_text("{", encoding="utf-8")
+        with self.assertRaisesRegex(sim.SimError, "is not JSON"):
+            sim.read_eval_json(self.tmp / "broken.json", good)
+
+    # -- prediction timing is recorded, not enforced --------------------------
+
+    def test_a_prediction_written_after_the_results_says_so(self) -> None:
+        after, before = self.document("after", BEFORE), self.document("before", BEFORE)
+        old = time.time() - 60 * 86400
+        os.utime(after, (old, old))
+        late = self.predict("case_01:guard")
+        record = sim.measure(self.store, late, reading=sim.read_eval_json(after, before), kept=False)
+        self.assertTrue(record["measured"]["prediction_written_after_results"])
+        self.assertEqual(record["measured"]["results_time_from"], "file")
+        self.assertIn("PREDICTION WRITTEN AFTER THE RESULTS", sim.view(self.store))
+
+        early = self.predict("case_01:guard")
+        ahead = time.time() + 3600
+        os.utime(after, (ahead, ahead))
+        record = sim.measure(self.store, early, reading=sim.read_eval_json(after, before), kept=False)
+        self.assertFalse(record["measured"]["prediction_written_after_results"])
+        self.assertEqual(sim.view(self.store).count("PREDICTION WRITTEN AFTER THE RESULTS"), 1)
+        self.assertIn("(clock times, not proof)", sim.view(self.store))
+
+    def test_the_time_and_hash_a_converted_document_states_win_over_the_converted_file(self) -> None:
+        # A converter writes its document now, about a run that finished long ago.
+        after = self.document("after", BEFORE, measured_at="2026-01-31T12:00:00Z", source_sha256="c" * 64)
+        ahead = time.time() + 3600
+        os.utime(after, (ahead, ahead))
+        record = sim.measure(self.store, self.predict("case_01:guard"),
+                             reading=sim.read_eval_json(after, self.document("before", BEFORE)), kept=False)
+        measured = record["measured"]
+        self.assertEqual((measured["results_time"], measured["results_time_from"]), ("2026-01-31T12:00:00Z", "document"))
+        self.assertEqual(measured["results_sha256"], "c" * 64)
+        self.assertTrue(measured["prediction_written_after_results"])
+        self.assertIn("results 2026-01-31T12:00:00Z (from the document)", sim.view(self.store))
+
+    # -- a prediction can be corrected or withdrawn until it is measured ------
+
+    def test_an_unmeasured_prediction_can_be_amended_and_its_time_moves(self) -> None:
+        attempt = self.predict("case_01:gaurd")
+        path = self.store / f"{attempt}.json"
+        record = json.loads(path.read_text(encoding="utf-8")) | {"predicted_at": "2026-01-01T00:00:00Z"}
+        path.write_text(json.dumps(record), encoding="utf-8")
+
+        amended = sim.amend(self.store, attempt, predicted=["case_01:guard"])
+        self.assertEqual(amended["predicted"], ["case_01:guard"])
+        self.assertEqual((amended["what"], amended["files"], amended["id"]), ("Wait for sustained silence", ["src/agent.py"], attempt))
+        self.assertGreater(amended["predicted_at"], "2026-01-01T00:00:00Z")  # an amended prediction is a new prediction
+        self.assertEqual(list(self.stored()), [f"{attempt}.json"])
+        sim.amend(self.store, attempt, problem="other-problem", what="Another change", files=[])
+        self.assertIn("## other-problem\n- " + attempt + ": Another change\n    predicted to fix (1): case_01:guard", sim.view(self.store))
+        for message, arguments in {"nothing to amend": {}, "a phone number": {"what": "rang +94770000000"},
+                                   "at least one": {"predicted": []}}.items():
+            with self.subTest(message), self.assertRaisesRegex(sim.SimError, message):
+                sim.amend(self.store, attempt, **arguments)
+        self.assertEqual(sim.load_attempts(self.store)[0]["what"], "Another change")
+
+    def test_an_unmeasured_prediction_can_be_withdrawn_and_leaves_nothing(self) -> None:
+        keep, typo = self.predict("case_01:guard"), self.predict("case_01:gaurd")
+        sim.withdraw(self.store, typo)
+        self.assertEqual(list(self.stored()), [f"{keep}.json"])
+        self.assertIn("1 attempt(s) on 1 problem(s); 0 measured.", sim.view(self.store))
+        with self.assertRaisesRegex(sim.SimError, f"no attempt {typo}"):
+            sim.withdraw(self.store, typo)
+
+    def test_a_measured_attempt_can_be_neither_measured_again_nor_amended_nor_withdrawn(self) -> None:
+        attempt = self.predict("case_01:guard")
+        self.measure(attempt, BEFORE, kept=False)
+        before = self.stored()
+        with self.assertRaisesRegex(sim.SimError, "already measured"):
+            self.measure(attempt, BEFORE | {"case_01:guard": "pass"}, kept=True)
+        with self.assertRaisesRegex(sim.SimError, "already measured"):
+            sim.amend(self.store, attempt, predicted=["case_01:latency"])
+        with self.assertRaisesRegex(sim.SimError, "already measured"):
+            sim.withdraw(self.store, attempt)
+        self.assertEqual(self.stored(), before)
+
+    # -- one file per attempt -------------------------------------------------
+
+    def test_two_attempts_are_two_files_and_neither_write_touches_another_file(self) -> None:
+        first = self.predict("case_01:guard")
+        before = self.stored()
+        second = self.predict("case_02:guard", problem="wrong-opening-language")
+        self.measure(second, BEFORE, kept=False)
+
+        self.assertEqual(sorted(self.stored()), sorted([f"{first}.json", f"{second}.json"]))
+        self.assertEqual({name: (self.store / name).read_bytes() for name in before}, before)
+        self.assertRegex(first, r"^\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$")
+        for record in sim.load_attempts(self.store):
+            self.assertEqual(set(record), {"schema", "id", "problem", "what", "files", "predicted", "predicted_at", "measured", "decided"})
+
+    def test_two_git_branches_that_each_add_an_attempt_merge_without_a_conflict(self) -> None:
+        repo = self.tmp / "repo"
+        store = repo / "sim-log"
+
+        def git(*arguments: str) -> str:
+            done = subprocess.run(["git", "-C", str(repo), "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                                   "-c", "commit.gpgsign=false", *arguments], capture_output=True, text=True,
+                                  env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull})
+            self.assertEqual(done.returncode, 0, done.stderr + done.stdout)
+            return done.stdout
+
+        repo.mkdir()
+        git("init", "-q", "-b", "main")
+        shared = sim.predict(store, problem="hangup-during-pause", what="Shared start", files=[], predicted=["case_01:guard"])["id"]
+        git("add", "-A")
+        git("commit", "-q", "-m", "start")
+        added = {}
+        for branch in ("left", "right"):
+            git("checkout", "-q", "-b", branch, "main")
+            added[branch] = sim.predict(store, problem="hangup-during-pause", what=f"Idea from {branch}", files=[],
+                                        predicted=["case_01:guard"])["id"]
+            if branch == "left":  # one branch also measures an attempt of its own
+                reading = sim.read_eval_json(self.document("after", BEFORE), self.document("before", BEFORE))
+                sim.measure(store, added[branch], reading=reading, kept=False)
+            git("add", "-A")
+            git("commit", "-q", "-m", branch)
+        git("checkout", "-q", "main")
+        git("merge", "-q", "--no-ff", "-m", "merge left", "left")
+        merged = git("merge", "--no-ff", "-m", "merge right", "right")
+
+        self.assertNotIn("CONFLICT", merged)
+        self.assertEqual(git("status", "--porcelain"), "")
+        self.assertEqual(git("diff", "--name-only", "--diff-filter=U"), "")
+        self.assertEqual(sorted(path.stem for path in store.iterdir()), sorted([shared, added["left"], added["right"]]))
+        text = sim.view(store)
+        self.assertIn("3 attempt(s) on 1 problem(s); 1 measured.", text)
+        self.assertIn("Idea from left", text)
+        self.assertIn("Idea from right", text)
+
+    def test_a_file_in_the_store_that_is_not_an_attempt_is_an_error(self) -> None:
+        attempt = self.predict("case_01:guard")
+        good = (self.store / f"{attempt}.json").read_text(encoding="utf-8")
+        strays = {
+            "notes.md": "remember this",
+            ".DS_Store": "",
+            "2026-01-01-0000000g.json": good,                                       # not an id
+            "2026-01-01-00000000.json": good,                                       # an id, but not this attempt's
+            "2026-01-01-00000001.json": json.dumps(json.loads(good) | {"id": "2026-01-01-00000001", "extra": 1}),
+            "2026-01-01-00000002.json": "{",
+        }
+        for name, content in strays.items():
+            with self.subTest(name):
+                (self.store / name).write_text(content, encoding="utf-8")
+                for call in (lambda: sim.view(self.store), lambda: self.predict("case_02:guard"),
+                             lambda: self.measure(attempt, BEFORE, kept=True), lambda: sim.withdraw(self.store, attempt)):
+                    with self.assertRaisesRegex(sim.SimError, f"{name} in .* is not a sim.attempt.v1 attempt file"):
+                        call()
+                (self.store / name).unlink()
+        (self.store / "nested").mkdir()
+        with self.assertRaisesRegex(sim.SimError, "nested in .* is not"):
+            sim.view(self.store)
+        (self.store / "nested").rmdir()
+        self.assertIn(attempt, sim.view(self.store))
+        self.assertIn("(no attempts)", sim.view(self.tmp / "no-such-store"))
+
+    # -- the view --------------------------------------------------------------
+
+    def test_attempts_are_grouped_by_problem_and_an_unmeasured_or_dropped_one_stays_visible(self) -> None:
+        self.assertIn("(no attempts)", sim.view(self.store))
+        dropped = self.predict("case_01:guard", what="Raise the silence floor")
+        self.measure(dropped, BEFORE, kept=False, note="nothing moved")
+        waiting = self.predict("case_01:guard", what="Ask the witness first")
+        other = self.predict("case_02:language", problem="wrong-opening-language", what="Pin the opening script")
+
+        text = sim.view(self.store)
+        hangup, opening = text.index("## hangup-during-pause"), text.index("## wrong-opening-language")
+        self.assertTrue(hangup < text.index(dropped) < opening < text.index(other))
+        self.assertTrue(hangup < text.index(waiting) < opening)
+        self.assertIn("DROPPED by the author -- nothing moved", block(text, dropped))
+        self.assertIn("NOT MEASURED", block(text, waiting))
+        self.assertIn("3 attempt(s) on 2 problem(s); 1 measured.", text)
+        only = sim.view(self.store, problem="wrong-opening-language")
+        self.assertIn(other, only)
+        self.assertNotIn(dropped, only)
+
+    def test_an_attempt_measured_in_another_setting_is_marked(self) -> None:
+        older = self.predict("case_01:guard")
+        other = {"instrument": INSTRUMENT | {"manifest_sha256": "e" * 64}}
+        reading = sim.read_eval_json(
+            self.document("after", BEFORE, labels={"engine": "engine-one"}, uncommitted_edits=True, stated_by_author=["engine"], **other),
+            self.document("before", BEFORE, **other))
+        sim.measure(self.store, older, reading=reading, kept=True)
+        path = self.store / f"{older}.json"
+        record = json.loads(path.read_text(encoding="utf-8"))
+        record["measured"]["at"] = "2026-01-01T00:00:00Z"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        newer = self.predict("case_01:guard")
+        self.measure(newer, BEFORE, kept=True)
+
+        text = sim.view(self.store)
+        marked = block(text, older)
+        self.assertIn("DIFFERENT SETTING from the newest attempt: manifest_sha256 eeeeeeeeeeee (newest aaaaaaaaaaaa); engine engine-one (newest -)", marked)
+        self.assertIn("UNCOMMITTED EDITS in the tree behind the results run", marked)
+        self.assertIn("engine engine-one (stated), revision 222222222222 against 111111111111", marked)
+        self.assertNotIn("DIFFERENT SETTING", block(text, newer))
+        self.assertIn("newest fixture-eval setting: benchmark fixture-pack, harness_sha256 bbbbbbbbbbbb, manifest_sha256 aaaaaaaaaaaa", text)
+
+    # -- what reaches the store -------------------------------------------------
+
+    def test_text_that_looks_private_is_refused_before_anything_is_written(self) -> None:
+        refused = {
+            "a path on someone's machine": {"what": "see /Users/someone/evidence/results.json"},
+            "an email address": {"what": "reported by someone@example.com"},
+            "a phone number": {"what": "the caller on +94770000000"},
+            "a call id": {"what": "from call_0123456789abcdef0123"},
+            "a key": {"what": "with " + "glpat-" + "x" * 20},
+            "plain identifier": {"predicted": ["case 01 with spaces"]},
+            "inside the repository": {"files": ["../outside.py"]},
+            "slug": {"problem": "Not A Slug"},
+            "at least one": {"predicted": []},
+        }
+        for message, override in refused.items():
+            with self.subTest(message):
+                arguments = {"problem": "hangup-during-pause", "what": "Wait for sustained silence",
+                             "files": ["src/agent.py"], "predicted": ["case_01:guard"]} | override
+                with self.assertRaisesRegex(sim.SimError, message):
+                    sim.predict(self.store, **arguments)
+        self.assertFalse(self.store.exists())
+        attempt = self.predict("case_01:guard")
+        with self.assertRaisesRegex(sim.SimError, "a phone number"):
+            self.measure(attempt, BEFORE, kept=True, note="rang +94770000000 to check")
+        self.assertIsNone(sim.load_attempts(self.store)[0]["measured"])
+
+    # -- JUnit reports ---------------------------------------------------------
+
+    def junit(self, name: str, cases: dict[tuple[str, str], str]) -> Path:
+        body = {"pass": "", "fail": "<failure message='boom'>Traceback /Users/someone/project/x.py line 3</failure>",
+                "error": "<error message='boom'/>", "skip": "<skipped/>"}
+        rows = "".join(f"<testcase classname={json.dumps(classname)} name={json.dumps(test)}>{body[status]}</testcase>"
+                       for (classname, test), status in cases.items())
+        path = self.tmp / f"{name}.xml"
+        path.write_text(f"<testsuites><testsuite name='fixture'>{rows}</testsuite></testsuites>", encoding="utf-8")
+        return path
+
+    def test_junit_reports_are_read_as_test_names_and_statuses_only(self) -> None:
+        tests = {("tests.test_retry.RetryTest", "test_gives_up"): "fail", ("tests.test_retry.RetryTest", "test_waits"): "pass",
+                 ("tests.test_retry", "test_size[two words-3]"): "skip", ("", "test_bare"): "error"}
+        after = dict(zip(tests, ("pass", "fail", "pass", "error")))
+        attempt = self.predict("tests.test_retry.RetryTest::test_gives_up", "tests.test_retry::test_size[two_words-3]")
+        reading = sim.read_junit(self.junit("after", after), self.junit("before", tests), benchmark="unit", revision="abc1234")
+        record = sim.measure(self.store, attempt, reading=reading, kept=True)
+        measured = record["measured"]
+
+        self.assertEqual([row["id"] for row in measured["fixed"]],
+                         ["tests.test_retry.RetryTest::test_gives_up", "tests.test_retry::test_size[two_words-3]"])
+        self.assertEqual(measured["regressed"], [{"id": "tests.test_retry.RetryTest::test_waits", "was": "pass", "now": "fail"}])
+        self.assertEqual(measured["counts"], {"pass": 2, "fail": 2, "skip": 0})
+        stored = (self.store / f"{attempt}.json").read_text(encoding="utf-8")
+        for private in ("Traceback", "/Users/someone", "boom"):
+            self.assertNotIn(private, stored)
+        self.assertIn("setting: junit, benchmark unit (stated), revision abc1234 (stated); compared by sim-default", sim.view(self.store))
+        self.assertIn("decided: KEPT by the author, although 1 regressed", sim.view(self.store))
+
+    def test_junit_reports_that_cannot_be_compared_are_refused(self) -> None:
+        one, two = ("tests.test_retry", "test_one"), ("tests.test_retry", "test_two")
+        good = self.junit("good", {one: "pass", two: "fail"})
+        refused = {
+            "must ask the same cases": self.junit("b1", {one: "pass"}),
+            "measured nothing": self.junit("b2", {one: "skip", two: "skip"}),
+            "has no cases": self.junit("b3", {}),
+            "twice": self.junit("b4", {one: "pass", ("tests.test_retry", "test one"): "pass"}),
+        }
+        (self.tmp / "b5.xml").write_text("<testsuite>", encoding="utf-8")
+        for message, baseline in (refused | {"is not a JUnit XML report": self.tmp / "b5.xml"}).items():
+            with self.subTest(message), self.assertRaisesRegex(sim.SimError, message):
+                sim.read_junit(good, baseline)
+        with self.assertRaisesRegex(sim.SimError, "a path on someone's machine"):
+            sim.read_junit(self.junit("b6", {("tests", "test[/Users/someone/x]"): "pass"}), good)
+
+    # -- the command line ------------------------------------------------------
+
+    def test_command_line_round_trip(self) -> None:
+        def run(*arguments: str) -> tuple[int, str, str]:
+            with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+                code = cli.main(["--store", str(self.store), *arguments])
+            return code, out.getvalue(), err.getvalue()
+
+        code, attempt, _ = run("predict", "--problem", "hangup-during-pause", "--what", "Wait for sustained silence",
+                               "--file", "src/agent.py", "--predict", "case_01:gaurd")
+        attempt = attempt.strip()
+        self.assertEqual(code, 0)
+        self.assertTrue((self.store / f"{attempt}.json").is_file())
+        self.assertIn("predicted to fix (1): case_01:guard", run("amend", attempt, "--predict", "case_01:guard")[1])
+        self.assertIn(f"- {attempt}: Wait for sustained silence", run("view")[1])
+        code, _, errors = run("measure", "2026-01-01-00000000", "--results", "missing.json", "--baseline", "missing.json", "--kept")
+        self.assertEqual((code, errors), (2, f"sim-mem: no attempt 2026-01-01-00000000 in {self.store}\n"))
+        after, before = self.document("after", BEFORE | {"case_01:guard": "pass"}), self.document("before", BEFORE)
+        code, _, errors = run("measure", attempt, "--results", str(after), "--baseline", str(before), "--kept", "--revision", "abc")
+        self.assertEqual(code, 2)
+        self.assertIn("are for --format junit", errors)
+        code, text, _ = run("measure", attempt, "--results", str(after), "--baseline", str(before), "--kept")
+        self.assertEqual(code, 0)
+        self.assertIn("measured: 1 of 1 predicted fixed", text)
+        self.assertIn("decided: KEPT by the author\n", text)
+        self.assertEqual(run("withdraw", attempt)[0], 2)
+        typo = run("predict", "--problem", "hangup-during-pause", "--what", "Typo", "--predict", "x")[1].strip()
+        self.assertEqual(run("withdraw", typo), (0, "", ""))
+        self.assertNotIn(typo, run("view")[1])
+        with contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit):
+            cli.main(["--version"])
+        self.assertEqual(out.getvalue(), f"sim-mem {sim.__version__}\n")
 
 
-class SkysayIngesterParityTests(unittest.TestCase):
+class NothingOutsideTheStoreTest(unittest.TestCase):
+    """The log sits beside whatever memory and settings a machine has, and leaves every byte of them alone."""
+
+    MEMORY = {
+        ".claude/projects/-home-project/memory/MEMORY.md": "- [A rule](a-rule.md) - keep me\n",
+        ".claude/projects/-home-project/memory/a-rule.md": "---\nname: a-rule\n---\nkeep me\n",
+        ".claude/settings.json": '{"hooks": {}, "permissions": {"allow": []}}\n',
+        ".claude.json": '{"mcpServers": {}}\n',
+        "AGENTS.md": "# Agents\nUse the project memory.\n",
+        ".codex/config.toml": 'model = "fixture"\n',
+        "project/AGENTS.md": "# Project agents\n",
+        "project/CLAUDE.md": "@AGENTS.md\n",
+        "project/.claude/settings.local.json": "{}\n",
+        "project/MEMORY.md": "- project memory\n",
+    }
+
     def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.home = Path(directory.name).resolve() / "home"
+        for name, content in self.MEMORY.items():
+            (self.home / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.home / name).write_text(content, encoding="utf-8")
+        self.project = self.home / "project"
+        self.inputs = self.home / "inputs"
+        self.inputs.mkdir()
+        for name, cases in {"before": BEFORE, "after": BEFORE | {"case_01:guard": "pass"}}.items():
+            (self.inputs / f"{name}.json").write_text(json.dumps(
+                {"schema": sim.EVAL_SCHEMA, "evaluator_id": "fixture-eval", "benchmark_id": "fixture-pack", "cases": cases}), encoding="utf-8")
+            status = {"before": "<failure/>", "after": ""}[name]
+            (self.inputs / f"{name}.xml").write_text(
+                f"<testsuite><testcase classname='tests.t' name='test_a'>{status}</testcase></testsuite>", encoding="utf-8")
 
-    def tearDown(self) -> None:
-        self.tmp.cleanup()
+    def tree(self, *, without: Path | None = None) -> dict[str, bytes | None]:
+        return {str(path.relative_to(self.home)): path.read_bytes() if path.is_file() else None
+                for path in sorted(self.home.rglob("*")) if without is None or (path != without and without not in path.parents)}
 
-    def _replay_doc(
-        self,
-        statuses: dict[str, dict[str, str]],
-        *,
-        revision: str = "a" * 40,
-        dirty: bool = False,
-        pack: str = "failed-calls",
-        manifest_sha: str = "1" * 64,
-        harness_sha: str = "2" * 64,
-        cases: dict | None = None,
-    ) -> dict:
-        return {
-            "schema": REPLAY_PACK_RESULTS_SCHEMA,
-            "pack": pack,
-            "manifest_sha256": manifest_sha,
-            "harness_sha256": harness_sha,
-            "label": "test",
-            "revision": revision,
-            "app_root": "/Users/secret/private/checkout",
-            "app_root_dirty": dirty,
-            "call_ids": {"case-1": "call_deadbeef0123456789abcdef"},
-            "cases": cases or {},
-            "statuses": statuses,
-        }
+    def run_cli(self, *arguments: str, store: Path | None) -> subprocess.CompletedProcess:
+        environment = {"HOME": str(self.home), "USERPROFILE": str(self.home), "XDG_CONFIG_HOME": str(self.home / ".config"),
+                       "XDG_DATA_HOME": str(self.home / ".local/share"), "PYTHONPATH": str(ROOT / "src"),
+                       "PYTHONDONTWRITEBYTECODE": "1", "PATH": os.environ.get("PATH", "")}
+        prefix = ["--store", str(store)] if store is not None else []
+        return subprocess.run([sys.executable, "-m", "sim_memory.cli", *prefix, *arguments], cwd=self.project,
+                              env=environment, capture_output=True, text=True)
 
-    def test_replay_pack_exact_regression_matrix(self) -> None:
-        base = {
-            "c-pass": {"j1": "pass"},
-            "c-fail-to-skip": {"j1": "fail"},
-            "c-skip-to-fail": {"j1": "skip"},
-            "c-dropped": {"j1": "fail"},
-            "c-fixed": {"j1": "fail"},
-        }
-        cand = {
-            "c-pass": {"j1": "fail"},           # pass -> fail (REGRESSION)
-            "c-fail-to-skip": {"j1": "skip"},   # fail -> skip (REGRESSION)
-            "c-skip-to-fail": {"j1": "fail"},   # skip -> fail (REGRESSION)
-            # c-dropped missing                 # present -> missing (REGRESSION)
-            "c-fixed": {"j1": "pass"},          # fail -> pass (IMPROVEMENT)
-        }
-        regs, imps = compare_replay_statuses(base, cand)
-        reg_keys = {(r["case"], r["judge"], r["was"], r["now"]) for r in regs}
-        self.assertEqual(
-            reg_keys,
-            {
-                ("c-pass", "j1", "pass", "fail"),
-                ("c-fail-to-skip", "j1", "fail", "skip"),
-                ("c-skip-to-fail", "j1", "skip", "fail"),
-                ("c-dropped", "*", "present", "missing"),
-            },
-        )
-        self.assertEqual(imps, [{"case": "c-fixed", "judge": "j1", "was": "fail", "now": "pass"}])
+    def every_command(self, store: Path | None) -> list[str]:
+        """Each command once where it succeeds and once where it is refused; the names of the commands that ran."""
 
-    def test_replay_pack_quarantines_crashes_all_skip_dirty_and_instrument_mismatch(self) -> None:
-        # 1. Harness crash inside cases[]
-        crash_p = self.root / "crash.json"
-        crash_p.write_text(
-            json.dumps(
-                self._replay_doc(
-                    {"c1": {"j1": "skip", "j2": "pass"}},
-                    cases={"c1": [{"judge": "j1", "status": "skip", "reason": "replaying_this_judge_raised"}]},
-                )
-            ),
-            encoding="utf-8",
-        )
-        out_crash = parse_replay_pack_results(crash_p)
-        self.assertFalse(out_crash.valid)
-        self.assertIn("harness_crashed:c1:j1", out_crash.invalid_reasons)
+        ran = []
 
-        # 2. All abstained
-        skip_p = self.root / "skip.json"
-        skip_p.write_text(json.dumps(self._replay_doc({"c1": {"j1": "skip"}})), encoding="utf-8")
-        out_skip = parse_replay_pack_results(skip_p)
-        self.assertFalse(out_skip.valid)
-        self.assertIn("all_judges_abstained", out_skip.invalid_reasons)
+        def run(expected: int, *arguments: str) -> str:
+            done = self.run_cli(*arguments, store=store)
+            self.assertEqual(done.returncode, expected, (arguments, done.stdout, done.stderr))
+            ran.append(arguments[0])
+            return done.stdout.strip()
 
-        # 3. Dirty app_root without candidate_content_sha256 -> non-comparable
-        dirty_p = self.root / "dirty.json"
-        dirty_p.write_text(json.dumps(self._replay_doc({"c1": {"j1": "pass"}}, dirty=True)), encoding="utf-8")
-        out_dirty = parse_replay_pack_results(dirty_p)
-        self.assertFalse(out_dirty.comparable)
+        predict = ("predict", "--problem", "hangup-during-pause", "--what", "Wait for sustained silence", "--file", "src/agent.py")
+        first = run(0, *predict, "--predict", "case_01:gaurd")
+        run(0, "amend", first, "--predict", "case_01:guard")
+        run(0, "measure", first, "--results", str(self.inputs / "after.json"), "--baseline", str(self.inputs / "before.json"), "--kept")
+        second = run(0, *predict, "--predict", "tests.t::test_a")
+        run(0, "measure", second, "--format", "junit", "--results", str(self.inputs / "after.xml"),
+            "--baseline", str(self.inputs / "before.xml"), "--dropped", "--note", "not worth it")
+        third = run(0, *predict, "--predict", "case_02:guard")
+        run(0, "withdraw", third)
+        run(0, "view")
+        run(0, "view", "--problem", "hangup-during-pause")
+        # ... and the refusals
+        run(2, "predict", "--problem", "hangup-during-pause", "--what", "see ~/.claude/settings.json", "--predict", "case_01:guard")
+        run(2, "amend", first, "--what", "too late")
+        run(2, "withdraw", first)
+        run(2, "measure", first, "--results", str(self.inputs / "after.json"), "--baseline", str(self.inputs / "before.json"), "--kept")
+        fourth = run(0, *predict, "--predict", "case_01:guard")
+        run(2, "measure", fourth, "--results", str(self.home / ".claude.json"), "--baseline", str(self.inputs / "before.json"), "--kept")
+        run(2, "measure", fourth, "--format", "junit", "--results", str(self.home / "AGENTS.md"),
+            "--baseline", str(self.inputs / "before.xml"), "--kept")
+        return ran
 
-        # 4. Instrument mismatch against baseline -> non-comparable
-        base_p = self.root / "base.json"
-        cand_p = self.root / "cand.json"
-        base_p.write_text(json.dumps(self._replay_doc({"c1": {"j1": "fail"}}, harness_sha="2" * 64)), encoding="utf-8")
-        cand_p.write_text(json.dumps(self._replay_doc({"c1": {"j1": "pass"}}, harness_sha="9" * 64)), encoding="utf-8")
-        out_mis = parse_replay_pack_results(cand_p, baseline_path=base_p)
-        self.assertFalse(out_mis.comparable)
-        self.assertIn("baseline_harness_sha256_mismatch", out_mis.invalid_reasons)
-
-        # Verify private fields (app_root, call_ids) NEVER reach ledger when ingested cleanly.
-        cand_clean = self.root / "cand_clean.json"
-        cand_clean.write_text(json.dumps(self._replay_doc({"c1": {"j1": "pass"}}, revision="b" * 40, harness_sha="2" * 64)), encoding="utf-8")
-        out_ok = parse_replay_pack_results(cand_clean, baseline_path=base_p)
-        self.assertTrue(out_ok.valid and out_ok.comparable)
-
-        store = SIMStore(self.root / ".sim", public_safe=True)
-        store.init()
-        prop = store.propose(
-            problem_name="end call guard premature hangup",
-            what="Require silence confirmation before hangup",
-            files=["apps/voice/gate.py"],
-            predicted=["c1:j1"],
-            benchmark_id="failed-calls",
-            evaluator_id=out_ok.evaluator_id,
-            candidate_ref="b" * 40,
-            baseline_ref="a" * 40,
-        )
-        res = store.record_evaluated_outcome(proposal_id=prop["proposal_id"], outcome=out_ok, accepted=True)
-        self.assertEqual(res["destination"], "ledger")
-        raw_ledger = store.ledger_path.read_text(encoding="utf-8")
-        self.assertNotIn("/Users/secret", raw_ledger)
-        self.assertNotIn("call_deadbeef", raw_ledger)
-
-    def test_workflow_decision_replay_keys_by_set_case_index_and_field_aware_expected(self) -> None:
-        # Two rows with SAME (set, case, step_id) but different index & kind must NOT collide!
-        art = self.root / "wf.json"
-        art.write_text(
-            json.dumps({
-                "model": "gemini-2.5-flash",
-                "repeats": 5,
-                "rows": [
-                    {
-                        "set": "say_outcome",
-                        "case": "call_a",
-                        "index": 0,
-                        "step_id": "take_message",
-                        "kind": "turn",
-                        "expected": {"interrupt_ids": ["human"]},
-                        "tally": {
-                            json.dumps({"interrupt_ids": ["human"], "route_id": "r1"}, sort_keys=True): 4,
-                            "<error: timeout>": 1,
-                        },
-                    },
-                    {
-                        "set": "say_outcome",
-                        "case": "call_a",
-                        "index": 1,
-                        "step_id": "take_message",
-                        "kind": "confirmation",
-                        "expected": {"confirmation": "yes"},
-                        "tally": {
-                            json.dumps({"confirmation": "no", "kind": "confirmation"}, sort_keys=True): 5,
-                        },
-                    },
-                ],
-            }),
-            encoding="utf-8",
-        )
-        outcome = parse_workflow_decision_replay(
-            art,
-            candidate_ref="c" * 40,
-            corpus_sha256="d" * 64,
-        )
-        self.assertTrue(outcome.valid and outcome.comparable)
-        self.assertEqual(outcome.total, 2)
-        self.assertEqual(outcome.passed, 1)
-        self.assertEqual(outcome.failed, 1)
-        self.assertEqual(outcome.case_statuses["workflow_decision_replay::say_outcome:call_a:0"], "pass")
-        self.assertEqual(outcome.case_statuses["workflow_decision_replay::say_outcome:call_a:1"], "fail")
-
-        # Missing corpus_sha256 must mark non-comparable so it quarantines.
-        unpinned = parse_workflow_decision_replay(art, candidate_ref="c" * 40, corpus_sha256="")
-        self.assertFalse(unpinned.comparable)
-        self.assertIn("missing_or_invalid_corpus_sha256", unpinned.invalid_reasons)
-
-    def test_pytest_junit_ignores_raw_tracebacks(self) -> None:
-        xml_p = self.root / "junit.xml"
-        xml_p.write_text(
-            """<?xml version="1.0" encoding="utf-8"?>
-<testsuite tests="2" failures="1">
-  <testcase classname="tests.test_gate" name="test_ok"/>
-  <testcase classname="tests.test_gate" name="test_fail">
-    <failure message="AssertionError">/Users/secret/private.py: secret=sk-1234567890abcdefghij</failure>
-  </testcase>
-</testsuite>
-""",
-            encoding="utf-8",
-        )
-        out = parse_pytest_junit(xml_p, benchmark_id="unit", candidate_ref="rev-u1")
-        self.assertEqual(out.passed, 1)
-        self.assertEqual(out.failed, 1)
-        self.assertEqual(out.case_statuses["unit::tests.test_gate::test_ok"], "pass")
-        self.assertEqual(out.case_statuses["unit::tests.test_gate::test_fail"], "fail")
-
-
-class ConcurrencyMigrationAndMCPTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-
-    def tearDown(self) -> None:
-        self.tmp.cleanup()
-
-    def test_multiprocess_flock_zero_lost_updates(self) -> None:
-        store_dir = self.root / ".sim-mp"
-        SIMStore(store_dir).init()
-        procs = [
-            multiprocessing.Process(target=_concurrent_worker, args=(str(store_dir), wid, 10))
-            for wid in range(4)
-        ]
-        for p in procs:
-            p.start()
-        for p in procs:
-            p.join(timeout=30)
-            self.assertEqual(p.exitcode, 0)
-        doc = json.loads((store_dir / "proposals.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(doc["proposals"]), 40)
-
-    def test_migration_routes_unverified_to_quarantine_and_keeps_verified_ledger_empty(self) -> None:
-        mem_dir = self.root / "legacy_mem"
-        mem_dir.mkdir()
-        (mem_dir / "MEMORY.md").write_text(
-            "- [No local tests](no-local-tests.md)\n- [Replay trap](replay-trap.md)\n",
-            encoding="utf-8",
-        )
-        (mem_dir / "no-local-tests.md").write_text("Founder rule: never run full test suite on laptop.\n", encoding="utf-8")
-        (mem_dir / "replay-trap.md").write_text("Harness replay judge skipped when audio track missing.\n", encoding="utf-8")
-        (mem_dir / "release-2026-09-01.md").write_text("Release snapshot.\n", encoding="utf-8")
-
-        store = SIMStore(self.root / ".sim-mig")
-        manifest_path = self.root / "manifest.json"
-        manifest = migrate_claude_memory_dir(mem_dir, store, scope="skysay", manifest_out=manifest_path)
-        self.assertEqual(manifest["total_files"], 4)
-        self.assertEqual(store.audit()["problems_count"], 0)  # Verified ledger MUST stay clean!
-        self.assertEqual(manifest["counts"]["imported_directive"], 1)
-        self.assertEqual(manifest["counts"]["quarantined_legacy"], 1)
-        self.assertTrue(manifest_path.is_file())
-
-    def test_mcp_jsonrpc_roundtrip(self) -> None:
-        store_dir = str(self.root / ".sim-mcp")
-        init_resp = process_jsonrpc_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
-        self.assertIn("protocolVersion", init_resp["result"])
-        list_resp = process_jsonrpc_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
-        tool_names = {t["name"] for t in list_resp["result"]["tools"]}
-        self.assertIn("sim_read_context", tool_names)
-        self.assertIn("sim_propose", tool_names)
-        call_resp = process_jsonrpc_request({
-            "jsonrpc": "2.0",
-            "id": 3,
-            "method": "tools/call",
-            "params": {"name": "sim_audit", "arguments": {"store_dir": store_dir}},
-        })
-        self.assertFalse(call_resp["result"]["isError"])
-
-        # Malformed JSON-RPC inputs must return structured JSON-RPC errors without crashing, and notifications emit None.
-        self.assertEqual(process_jsonrpc_request([])["error"]["code"], -32600)
-        self.assertEqual(process_jsonrpc_request(None)["error"]["code"], -32600)
-        self.assertEqual(process_jsonrpc_request({"id": 4, "method": "ping"})["error"]["code"], -32600)
-        self.assertEqual(process_jsonrpc_request({"jsonrpc": "1.0", "id": 4, "method": "ping"})["error"]["code"], -32600)
-        self.assertEqual(process_jsonrpc_request({"jsonrpc": "2.0", "id": 4, "method": "ping", "params": []})["error"]["code"], -32602)
-        self.assertIsNone(process_jsonrpc_request({"jsonrpc": "2.0", "method": "notifications/initialized"}))
-        self.assertIsNone(process_jsonrpc_request({"jsonrpc": "2.0", "method": "unknown_notification"}))
-
-    def test_hardening_metadata_privacy_crash_recovery_carry_uuid_pins_toctou_and_sandbox(self) -> None:
-        # 1. Metadata, extra_metrics (values AND keys), supersedes UUID, directive.source, quarantine.provenance privacy validation.
-        store = SIMStore(self.root / ".sim-hard", public_safe=True)
-        store.init()
-        with self.assertRaises(PrivacyViolationError):
-            store.propose(
-                problem_name="ok", what="ok", files=["src/a.py"], predicted=["c1"],
-                benchmark_id="b", evaluator_id="e", candidate_ref="r1", model="alice@example.com",
-            )
-        with self.assertRaises(PrivacyViolationError):
-            store.propose(
-                problem_name="ok", what="ok", files=["src/a.py"], predicted=["c1"],
-                benchmark_id="b", evaluator_id="e", candidate_ref="r1", supersedes_attempt_uuid="alice@example.com",
-            )
-        with self.assertRaises(PrivacyViolationError):
-            store.upsert_directive(scope="s", category="fact", summary="clean", source="/Users/alice/secret.md")
-        with self.assertRaises(PrivacyViolationError):
-            store.add_quarantine_item(
-                kind="legacy", summary="clean", source="ok", source_sha256="a" * 64,
-                provenance={"owner": "alice@example.com"},
-            )
-        with self.assertRaises(PrivacyViolationError):
-            store.add_quarantine_item(
-                kind="legacy", summary="clean", source="ok", source_sha256="a" * 64,
-                provenance={"glpat-1234567890abcdef1234": 1},
-            )
-        # Lossless threshold binding in workflow evaluator IDs.
-        self.assertNotEqual(workflow_evaluator_id(5, 0.8, 0.2), workflow_evaluator_id(5, 0.796, 0.2))
-        # Private JUnit parameters rejected before sanitization, and tuple splits / literal vs encoded NEVER collide.
-        for bad_n in ("test[/Users/alice/private.wav]", "test[+971501234567]"):
-            bx = self.root / "bad_p.xml"
-            bx.write_text(f'<testsuite><testcase classname="t" name="{bad_n}"/></testsuite>', encoding="utf-8")
-            with self.assertRaises(PrivacyViolationError):
-                parse_pytest_junit(bx, benchmark_id="unit", candidate_ref="c1")
-        tuple_xml = self.root / "tuple_col.xml"
-        tuple_xml.write_text(
-            '<testsuite>'
-            '<testcase classname="a::b" name="c"><failure>bad</failure></testcase>'
-            '<testcase classname="a" name="b::c"/>'
-            '<testcase classname="a:" name="b"><failure>bad</failure></testcase>'
-            '<testcase classname="a" name=":b"/>'
-            '</testsuite>',
-            encoding="utf-8",
-        )
-        t_jout = parse_pytest_junit(tuple_xml, benchmark_id="unit", candidate_ref="c1")
-        self.assertEqual((t_jout.passed, t_jout.failed, t_jout.total), (2, 2, 4))
-
-        # Quarantine summary redacts /etc/... and /tmp/... paths; operation_id and private->public carry validate PII.
-        q_paths = store.add_quarantine_item(
-            kind="legacy", summary="Read /etc/passwd and /tmp/secret.log", source="ok", source_sha256="a" * 64
-        )
-        self.assertNotIn("/etc/passwd", q_paths["summary"])
-        self.assertNotIn("/tmp/secret.log", q_paths["summary"])
-
-        priv_src = SIMStore(self.root / ".sim-priv-src", public_safe=False)
-        priv_src.init()
-        p_priv = priv_src.propose(
-            problem_name="priv problem", what="clean fix", files=["src/a.py"], predicted=["c1"],
-            benchmark_id="b1", evaluator_id="eval.v1", candidate_ref="cand1",
-        )
-        ev_op = self.root / "ev_op.json"
-        ev_op.write_text(json.dumps({
-            "schema": GENERIC_EVAL_SCHEMA, "benchmark_id": "b1", "evaluator_id": "eval.v1",
-            "candidate_ref": "cand1", "cases": {"c1": "pass"},
-        }), encoding="utf-8")
-        # Email in operation_id rejected on public store!
-        p_pub_op = store.propose(
-            problem_name="op check", what="clean", files=["src/a.py"], predicted=["c1"],
-            benchmark_id="b1", evaluator_id="eval.v1", candidate_ref="cand1",
-        )
-        with self.assertRaises(PrivacyViolationError):
-            store.record_evaluated_outcome(
-                proposal_id=p_pub_op["proposal_id"], outcome=parse_eval_json(ev_op),
-                accepted=True, operation_id="alice@example.com",
-            )
-        # Private->public carry with poisoned provenance.baseline_ref rejected!
-        priv_src.record_evaluated_outcome(proposal_id=p_priv["proposal_id"], outcome=parse_eval_json(ev_op), accepted=True)
-        ldoc = json.loads(priv_src.ledger_path.read_text(encoding="utf-8"))
-        ldoc["problems"][0]["attempts"][0]["provenance"]["baseline_ref"] = "alice@example.com"
-        priv_src.ledger_path.write_text(json.dumps(ldoc), encoding="utf-8")
-        pub_dst = SIMStore(self.root / ".sim-pub-dst", public_safe=True)
-        with self.assertRaises(PrivacyViolationError):
-            priv_src.carry_to(pub_dst, into_domain="coding", into_benchmark="b2", into_model="m2")
-
-        # 2. Promised baseline cannot be omitted without ConflictError.
-        p_base = store.propose(
-            problem_name="baseline required", what="check baseline binding", files=["src/a.py"],
-            predicted=["c1"], benchmark_id="b1", evaluator_id="eval.v1", candidate_ref="cand1", baseline_ref="base1",
-        )
-        ev_no_base = self.root / "ev_nb.json"
-        ev_no_base.write_text(json.dumps({
-            "schema": GENERIC_EVAL_SCHEMA, "benchmark_id": "b1", "evaluator_id": "eval.v1",
-            "candidate_ref": "cand1", "cases": {"c1": "pass"},
-        }), encoding="utf-8")
-        with self.assertRaises(ConflictError):
-            store.record_evaluated_outcome(proposal_id=p_base["proposal_id"], outcome=parse_eval_json(ev_no_base), accepted=True)
-
-        # 3. Generic eval_json pin mismatch (benchmark_version / harness_sha256) quarantines!
-        b_pin = self.root / "b_pin.json"
-        c_pin = self.root / "c_pin.json"
-        b_pin.write_text(json.dumps({
-            "schema": GENERIC_EVAL_SCHEMA, "benchmark_id": "b1", "evaluator_id": "eval.v1",
-            "benchmark_version": "v1", "harness_sha256": "1" * 64, "candidate_ref": "base1", "cases": {"c1": "fail"},
-        }), encoding="utf-8")
-        c_pin.write_text(json.dumps({
-            "schema": GENERIC_EVAL_SCHEMA, "benchmark_id": "b1", "evaluator_id": "eval.v1",
-            "benchmark_version": "v2", "harness_sha256": "2" * 64, "candidate_ref": "cand1", "cases": {"c1": "pass"},
-        }), encoding="utf-8")
-        out_pin = parse_eval_json(c_pin, baseline_path=b_pin)
-        self.assertFalse(out_pin.comparable)
-        self.assertIn("baseline_benchmark_version_mismatch", out_pin.invalid_reasons)
-        self.assertIn("baseline_harness_sha256_mismatch", out_pin.invalid_reasons)
-
-        # 4. Single-read zero-TOCTOU hashing.
-        snap1 = json.dumps({
-            "schema": GENERIC_EVAL_SCHEMA, "benchmark_id": "b1", "evaluator_id": "eval.v1",
-            "candidate_ref": "cand1", "cases": {"c1": "pass"},
-        }).encode("utf-8")
-        snap2 = json.dumps({
-            "schema": GENERIC_EVAL_SCHEMA, "benchmark_id": "b1", "evaluator_id": "eval.v1",
-            "candidate_ref": "cand1", "cases": {"c1": "fail"},
-        }).encode("utf-8")
-        ev_t = self.root / "toctou.json"
-        ev_t.write_bytes(snap1)
-        reads = {"n": 0}
-        real_rb = Path.read_bytes
-
-        def flaky_rb(p: Path) -> bytes:
-            if p.resolve() == ev_t.resolve():
-                reads["n"] += 1
-                return snap1 if reads["n"] == 1 else snap2
-            return real_rb(p)
-
-        with mock.patch.object(Path, "read_bytes", autospec=True, side_effect=flaky_rb):
-            t_out = parse_eval_json(ev_t)
-        self.assertEqual(reads["n"], 1)
-        self.assertEqual(t_out.passed, 1)
-
-        # 5. JUnit collision-free encoding preserves failing parameterized cases.
-        j_xml = self.root / "param.xml"
-        j_xml.write_text(
-            '<testsuite><testcase classname="t" name="test_x[a b]"><failure>bad</failure></testcase>'
-            '<testcase classname="t" name="test_x[a_b]"/></testsuite>',
-            encoding="utf-8",
-        )
-        j_out = parse_pytest_junit(j_xml, benchmark_id="unit", candidate_ref="c1")
-        self.assertEqual((j_out.passed, j_out.failed, j_out.total), (1, 1, 2))
-
-        # 6. Crash recovery & carry attempt_uuid idempotency.
-        import sim_memory.core as core_mod
-        s_src = SIMStore(self.root / ".sim-src", public_safe=True)
-        s_src.init()
-        ps = s_src.propose(
-            problem_name="shared", what="source fix", files=["src/a.py"],
-            predicted=["c1"], benchmark_id="b1", evaluator_id="eval.v1", candidate_ref="cand1",
-        )
-        ev_ok = parse_eval_json(ev_no_base)
-        real_write = core_mod.atomic_write_json
-        calls = {"n": 0}
-
-        def fail_second(path, data):
-            calls["n"] += 1
-            if calls["n"] == 2:
-                raise OSError("simulated crash")
-            return real_write(path, data)
-
-        with mock.patch.object(core_mod, "atomic_write_json", side_effect=fail_second):
-            with self.assertRaises(OSError):
-                s_src.record_evaluated_outcome(proposal_id=ps["proposal_id"], outcome=ev_ok, accepted=True)
-        r_rec = s_src.record_evaluated_outcome(proposal_id=ps["proposal_id"], outcome=ev_ok, accepted=True)
-        self.assertTrue(r_rec["idempotent"])
-        self.assertEqual(s_src.audit()["attempts_total"], 1)
-
-        s_dst = SIMStore(self.root / ".sim-dst", public_safe=True)
-        s_src.carry_to(s_dst, into_domain="coding", into_benchmark="b2", into_model="m2")
-        pd = s_dst.propose(
-            problem_id="P1", what="target fix", files=["src/a.py"],
-            predicted=["c1"], benchmark_id="b1", evaluator_id="eval.v1", candidate_ref="cand1",
-        )
-        self.assertEqual(pd["proposal_id"], "PROP-1")
-        rd1 = s_dst.record_evaluated_outcome(proposal_id="PROP-1", outcome=ev_ok, accepted=True)
-        rd2 = s_dst.record_evaluated_outcome(proposal_id="PROP-1", outcome=ev_ok, accepted=True)
-        self.assertTrue(rd2["idempotent"])
-        self.assertEqual(rd2["attempt"]["what"], "target fix")
-        self.assertEqual(rd2["attempt"]["attempt_uuid"], rd1["attempt"]["attempt_uuid"])
-
-        # 7. Migration refuses overwriting source or reserved store files.
-        mem_dir = self.root / "mig_src"
-        mem_dir.mkdir()
-        (mem_dir / "note.md").write_text("hi\n", encoding="utf-8")
-        with self.assertRaises(SIMError):
-            migrate_claude_memory_dir(mem_dir, store, scope="s", manifest_out=mem_dir / "note.md")
-        with self.assertRaises(SIMError):
-            migrate_claude_memory_dir(mem_dir, store, scope="s", manifest_out=store.ledger_path)
-
-        # 8. Live eval AST reflection/private-import/attr block, Linux bwrap argv, child non-dict guard, verifier control-order check, and exact integer Wilcoxon.
-        for bad_code in (
-            'import json\nloader = json.__builtins__["__import__"]\ndef parse_action(x): return {}\n',
-            'from collections import __builtins__ as b\ndef parse_action(x): return {}\n',
-            'from collections import _sys as s\ndef parse_action(x): return {}\n',
-            'import collections\nx = collections._sys\ndef parse_action(x): return {}\n',
-        ):
-            self.assertIsNotNone(_check_safe_ast(bad_code), f"AST should reject: {bad_code}")
-
-        # Linux bwrap command must pair every --ro-bind cleanly even when /lib64 exists.
-        with mock.patch("live_crsi_eval.platform.system", return_value="Linux"), \
-             mock.patch("live_crsi_eval.shutil.which", return_value="/usr/bin/bwrap"), \
-             mock.patch.object(Path, "exists", return_value=True):
-            bcmd, bmode = _sandbox_command("/tmp/t", ["/usr/bin/python3", "-I"], allow_unsandboxed=False)
-        self.assertEqual(bmode, "linux_bwrap")
-        for idx, tok in enumerate(bcmd):
-            if tok == "--ro-bind":
-                self.assertNotEqual(bcmd[idx + 1], "--ro-bind")
-                self.assertNotEqual(bcmd[idx + 2], "--ro-bind")
-
-        # Child overriding json.dumps to return "[]" must be safely rejected (never raise AttributeError in parent).
-        bad_json_eval = evaluate_harness_isolated(
-            "import json\njson.dumps = lambda *a, **k: '[]'\ndef parse_action(x): return {}\n",
-            [{"id": "c1", "fn": "parse_action", "args": ["{}"], "expect": {}}],
-            benchmark_id="sb_test",
-        )
-        # Because child runner caches _dumps before importing harness, it still returns valid dict safely!
-        self.assertIn(bad_json_eval["valid"], (True, False))
-
-        # Verifiers reject destructive empty cmd, dropped payload, AND injected CTRL+C / premature ENTER!
-        self.assertFalse(verify_case(
-            {"fn": "parse_action", "expect": {"tool": "bash", "cmd": 'printf "hello world" > out.txt', "done": False}},
-            {"tool": "bash", "cmd": "", "done": False},
-        ))
-        chunk_exp = {
-            "max_chunk": 64,
-            "expected_control_sequence": ["ENTER"],
-            "expected_segments": ["m" * 130, ""],
-            "ends_with": "ENTER",
-            "must_contain_items": ["ENTER"],
-            "non_empty": True,
-        }
-        self.assertFalse(verify_case({"fn": "chunk_transport", "expect": chunk_exp}, ["ENTER"]))
-        self.assertFalse(verify_case({"fn": "chunk_transport", "expect": chunk_exp}, ["m" * 64, "CTRL+C", "m" * 64, "mm", "ENTER"]))
-        self.assertFalse(verify_case({"fn": "chunk_transport", "expect": chunk_exp}, ["m" * 64, "ENTER", "m" * 64, "mm", "ENTER"]))
-        self.assertTrue(verify_case({"fn": "chunk_transport", "expect": chunk_exp}, ["m" * 64, "m" * 64, "mm", "ENTER"]))
-        self.assertEqual(exact_wilcoxon_signed_rank_p([2, 2, -2, -1, -5, 1]), 0.90625)
-
-        # 9. OS sandbox execution works for legit code and rejects escape even if AST were bypassed.
-        ok_eval = evaluate_harness_isolated(
-            "import json\ndef parse_action(x): return json.loads(x)\ndef chunk_transport(p, m=64): return [p]\ndef check_completion_gate(h, f): return True, ''\n",
-            [{"id": "c1", "fn": "parse_action", "args": ['{"a": 1}'], "expect": {"a": 1}}],
-            benchmark_id="sb_test",
-        )
-        self.assertTrue(ok_eval["valid"])
-        self.assertEqual(ok_eval["passed"], 1)
-        self.assertIn(ok_eval["sandbox"], ("macos_seatbelt", "linux_bwrap"))
+    def test_every_command_leaves_memory_and_settings_byte_identical_and_writes_only_in_the_store(self) -> None:
+        commands = {action.dest: sorted(action.choices) for action in cli.parser()._actions if action.dest == "command"}["command"]
+        for name, store in {"the default store": None, "a named store": self.home / "named-log"}.items():
+            with self.subTest(name):
+                where = self.project / "sim-log" if store is None else store
+                before = self.tree(without=where)
+                self.assertEqual(sorted(set(self.every_command(store))), commands)  # no command was left out
+                self.assertEqual(self.tree(without=where), before)
+                for memory, content in self.MEMORY.items():
+                    self.assertEqual((self.home / memory).read_text(encoding="utf-8"), content)
+                self.assertEqual(sorted(path.suffix for path in where.iterdir()), [".json"] * 3)
+        self.assertFalse((self.home / ".sim").exists())
 
 
 if __name__ == "__main__":

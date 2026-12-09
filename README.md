@@ -1,167 +1,139 @@
 # Self-Improvement Memory (SIM)
 
-**A zero-dependency implementation of Self-Improvement Memory for Continual Recursive Self-Improvement ([arXiv:2611.18856v1](https://arxiv.org/abs/2611.18856)), built for real multi-agent harnesses, replay packs, and cross-model / cross-dataset adaptation.**
+**An experiment log for changes that are measured by a test.** Before you run the test, you write down which cases your change should fix. After the run, the log computes what was fixed, missed and regressed against a baseline run, and records whether you kept the change. A dropped attempt stays in the log, so the next person (or agent) sees what was already tried on the same problem.
 
-Works across **Claude Code**, **Codex CLI**, **Antigravity**, **Hermes Agent**, and **OpenClaw** via one Python stdlib core, CLI (`sim-mem`), stdio MCP server (`sim-mem-mcp`), Agent Skill (`SKILL.md`), Claude Code hooks, and a native Hermes standalone plugin.
+The shape follows the memory of attempted edits in [arXiv:2611.18856](https://arxiv.org/abs/2611.18856). It is one small Python package with no dependencies and one command, `sim-mem`.
 
----
+## It sits beside your memory and replaces none of it
 
-## Why SIM instead of `claude-mem`, `Mem0`, `Zep`, `MEMORY.md`, or self-editing skills?
+This is a log of experiments. It is **not** an agent memory and it does not stand in for one.
 
-Most agent memory systems (`claude-mem`, `Mem0`, `Zep / Graphiti`, `MEMORY.md`, RAG transcripts, in-place skill patching) are built for **conversational or episodic recall** — remembering *what* happened or *what* to do. They are **not** built for **continual harness & skill evolution across model swaps**.
+- It writes inside its store directory and nowhere else.
+- It never reads or writes `MEMORY.md`, `CLAUDE.md`, `AGENTS.md`, agent settings, hooks, MCP configuration or anything in your home directory.
+- It installs no hook, registers no server and migrates nothing.
 
-When you upgrade from one LLM or agent to a newer one, flat memory files and episodic logs either bloat into gigabytes of stale context or tell the new model obsolete workarounds without explaining *why* a guard existed, *what* it was predicted to fix, *whether it actually worked*, or *which model quirk* required it.
+A test in this repository runs every command with a home directory full of memory and settings files and checks that each of them is byte-identical afterwards and that nothing was created outside the store.
 
-### Architectural Comparison
-
-| Capability | **SIM (`self-improvement-memory`)** | **`claude-mem`** | **`Mem0`** | **`Zep` (`Graphiti`)** | **Flat `MEMORY.md` / `CLAUDE.md`** | **Self-Editing Skills (`SKILL.md` / Curator)** | **Code-Only Transfer (No Memory)** |
-|---|---|---|---|---|---|---|---|
-| **Primary job** | Verified harness, prompt & skill evolution across model/task shifts | Local coding-session continuity & recall | General user/agent fact personalization | Bi-temporal entity & relationship graphs | Manual project notes & rules | Procedural "how-to" instructions | Carry evolved code/prompts only |
-| **Stores *why* + causal rationale** | **Yes** (problem-grouped rationale + diff + files) | Partial (compressed session summaries) | No (atomic facts) | Partial (entity timeline edges) | Unstructured prose | No (overwrites *what* to do) | No (only final code survives) |
-| **Pre-committed predictions before eval** | **Yes** (`proposals.json`, SHA-256 sealed pre-eval) | No | No | No | No | No | No |
-| **Objective verification gate** | **Yes** (only real evaluator outputs enter `ledger.json`; crashes/dirty/mismatched runs → `quarantine.json`) | No (LLM observer summaries) | No (LLM extraction) | No (LLM extraction) | No | Usually no (in-place patching) | External tests only |
-| **Preserves failed / rejected dead ends** | **Yes** (`accepted: false` kept so future rounds stop repeating dead ends) | Mixed in chronological logs | Overwritten / dropped | Superseded edges | Usually omitted or stale | Lost when overwritten | Lost |
-| **Survives model / agent upgrades** | **Yes** (`carry` preserves `domain \| benchmark \| model` provenance & flags `needs_target_verification`) | Weak (session logs lack model/eval binding) | Weak (facts lack model/harness provenance) | Tracks *when* true, not *which model/eval* proved it | Rots across model upgrades | Carries obsolete workarounds blindly | Often starts *worse* than bare seed |
-| **Bloat control** | **Bounded** (`directives.json` cap + separated `quarantine.json` + compaction; replaced a `3.10 GiB` `claude-mem.db` + `865` MD files in cutover) | Grows continuously (multi-GB SQLite DB over heavy use) | Vector + SQL store | Growing graph DB | Unbounded file sprawl | Skill drift & conflicting patches | Zero memory overhead |
-| **Runtime stack & privacy boundary** | **Zero dependencies** (Python 3.11+ stdlib, Git-safe JSON, fail-closed PII/secret rejection) | Bun/Node + SQLite + LLM observer worker (cloud sync optional) | Vector DB + SQL + LLM extraction (cloud/SDK) | Graph DB + LLM extraction (cloud/OSS) | Plain markdown (easy to leak paths/PII) | Plain markdown | Git repo |
-| **Best used for** | Evolving harnesses, prompts, skills, guards, replay packs & surviving model swaps | Personal coding session recall | End-user chat memory & preferences | Enterprise temporal entity/CRM context | Tiny static repo instructions | Storing reusable *procedures* (pair with SIM for *why*) | Simple 1-file scripts |
-
-> **Coexistence note:** SIM is not trying to replace end-user chat memory (`Mem0` / `Zep`) or conversational knowledge bases (`OpenViking`). Those remember *user facts*. SIM owns the **verified engineering/evolution memory** of your agent's harness, prompts, and skills — and replaces bloated `claude-mem` / `MEMORY.md` dumps with a clean separation between `ledger.json` (verified experiments) and `directives.json` (bounded operational rules).
-
----
-
-### Benchmark Comparison (Measured vs. Paper Reference)
-
-#### 1. Our Reproducible OS-Sandboxed Live Paired CRSI Benchmark (`docs/EVALUATION.md`)
-
-`n = 6` independent paired source → target runs (`grok-4.20-0309-non-reasoning`, macOS `sandbox-exec` deny-default isolation, disjoint evolve/held-out suites, matched budgets, 216 LLM calls, `$1.38` USD total — every candidate `.py`, proposal, and evaluator JSON artifact checked into `evals/live_crsi_artifacts/`):
-
-| Arm / Approach | Mean Held-Out Target | Mean Source Retention | Mean Prompt Tokens | `full_sim` vs. Arm (W / T / L, Δ pts, Exact Integer Wilcoxon `p`) |
-|---|---:|---:|---:|---|
-| **`full_sim` (SIM `render --mode full`, accepted + rejected)** | **58.33%** (`8.17/14`) | 51.67% | 29,250 | — |
-| `harness_transfer` (evolved code only, no memory) | 53.57% (`7.50/14`) | 50.00% | 12,687 | 3W / 1T / 2L (`+4.76 pts`, `p = 0.6250`) |
-| `problem_only` (root-cause problem names only) | 51.19% (`7.17/14`) | **55.00%** | 12,556 | 3W / 2T / 1L (`+7.14 pts`, `p = 0.3750`) |
-| `cold_start` (bare seed harness, no memory) | 48.81% (`6.83/14`) | 48.33% | 12,067 | 3W / 2T / 1L (`+9.52 pts`, `p = 0.2500`) |
-| `narrative_memory` (flat `MEMORY.md`-style notes) | 44.05% (`6.17/14`) | 43.33% | 13,524 | **4W / 2T / 0L** (**`+14.29 pts`**, `p = 0.1250`) |
-
-**Honest takeaways from our run:**
-- **`full_sim` ranked #1** on held-out target score (`58.33%`) and **never lost** to flat `MEMORY.md`-style `narrative_memory` (`4W / 2T / 0L`, `+14.29 pts`). Notably, flat unverified `narrative_memory` scored **worse than `cold_start`** (`44.05%` vs `48.81%`) and had the worst source retention (`43.33%`).
-- **Caveats:** At `n = 6` pairs, none of the deltas cross `p < 0.05` (`p = 0.125` to `0.625` — directional signal, not confirmatory proof). Rendering full accepted + rejected history (`mode="full"`) also uses `~2.31×` prompt tokens vs. code-only transfer (`29,250` vs `12,687`). Use `--mode paper` or reserve SIM for real multi-round harnesses/replay packs rather than tiny one-off scripts.
-- **Direct `claude-mem` / `Mem0` / `Zep` note:** We did not run live API benchmarks against `Mem0` or `Zep` cloud endpoints in Tier 2; the Tier 2 `narrative_memory` arm models flat prose/episodic notes, while the table above reflects verified architectural differences and a real workstation migration from a `3.10 GiB` `claude-mem.db` + `865` `MEMORY.md` files (`~3.07 MB`) down to `60` bounded directives + `0` unverified ledger pollution.
-
-#### 2. Reference Paper Results ([arXiv:2611.18856v1](https://arxiv.org/abs/2611.18856) — Yu et al., Nov 2026)
-
-In the original paper (separate from our Tier 2 run above, evaluated on full-repository multi-round benchmarks across Terminal-Bench, SWE-bench, OSWorld, and Workspace):
-- Carrying over **harness code only** frequently started **below the bare seed harness** on a new model (up to **`-5.48 pts`** on Workspace).
-- **Problem-Only Memory** was inconsistent and sometimes performed worse than no memory at all.
-- **Full SIM** (problem-grouped edits + rationales + predictions + measured outcomes + provenance) outperformed harness-only and problem-only transfer across all 4 tested domains. See [docs/EVALUATION.md](docs/EVALUATION.md) for full details and audit instructions.
-
-### Core architectural invariants
-
-Every canonical workspace store (`.sim/`) strictly separates four JSON files under one stable cross-process lockfile (`.lock`, bounded `flock`, atomic `fsync` + `os.replace`):
-
-1. **`ledger.json` (`sim.ledger.v1`) — Verified Evaluated SIM Records ONLY.**
-   - Grouped by recurring root-cause problem (`P1`, `P2`, ...), with deterministic exact-name merging (`aliases`) that preserves full history.
-   - Only objective evaluator artifacts can enter `ledger.json`. Failed/reverted/superseded edits stay recorded so future rounds do not repeat dead ends.
-   - Multi-hop `carry` preserves original provenance and flags inherited remedies as `needs_target_verification` until proven on the target setting.
-2. **`proposals.json` (`sim.proposals.v1`) — Immutable Pre-Commitment Envelopes.**
-   - `sim-mem propose` hashes the entire hypothesis envelope (`problem`, `what`, `files`, `patch_sha256`, `baseline_ref`, `candidate_ref`, `benchmark_id`, `evaluator_id`, `predicted[]`) into `envelope_sha256` *before* evaluation.
-   - `sim-mem ingest` refuses tampered envelopes, mismatched candidates/benchmarks, or conflicting re-ingestion (while making identical re-ingestion idempotent).
-3. **`quarantine.json` (`sim.quarantine.v1`) — Unverified / Non-Comparable / Legacy Items.**
-   - Legacy imports (`MEMORY.md`, Hermes `.curator_ledger.jsonl`), crashed/all-skip evaluations, dirty checkouts without content digests, and mismatched instruments route here — **excluded** from `paper` and `full` SIM views.
-4. **`directives.json` (`sim.directives.v1`) — Compact Bounded Operational Directives.**
-   - Replaces bloated `MEMORY.md` / episodic DBs for standing facts, preferences, constraints, and decoys without polluting the verified SIM experiment ledger.
-
-### Public Privacy Projection
-
-Public/git-tracked ledgers (`public_safe=True`, default) allow only opaque case IDs, enumerated judge/test statuses, SHA-256 digests, git revisions, numeric counts, relative repo paths, and sanitized prose. Absolute paths, emails, phone numbers, call IDs, secrets, and raw JUnit tracebacks are rejected before write.
-
----
+Keep using whatever memory your project already has. Use this when a change is judged by a test and the outcome is worth leaving for whoever meets the same problem next.
 
 ## Quickstart
 
-Requires **Python 3.11+** (zero third-party runtime dependencies).
+Requires Python 3.11 or newer.
 
 ```bash
 pip install -e .
-# or run directly: PYTHONPATH=src python3 -m sim_memory.cli --help
 ```
 
-### 1. Initialize & read verified SIM context
+**1. Before you run the test, write down what the change should fix.**
 
 ```bash
-sim-mem --workspace /path/to/repo init --domain coding --benchmark suite_v1 --model claude-opus
-sim-mem --workspace /path/to/repo render --mode paper
+sim-mem predict --problem retry-gives-up-early \
+  --what "Retry on a timeout as well as on a 503" \
+  --file src/client/retry.py \
+  --predict tests.test_retry.RetryTest::test_timeout_is_retried
 ```
 
-### 2. Pre-commit a hypothesis BEFORE running tests or replays
+It prints the attempt's id. `--problem` is a slug shared by every attempt at the same problem.
+
+**2. Run your test twice: without the change (the baseline) and with it.**
+
+**3. Record what was measured and what you decided.** One of `--kept` and `--dropped` is required.
 
 ```bash
-sim-mem --workspace /path/to/repo propose \
-  --new-problem "premature completion without execution verification" \
-  --what "Block completion when previous turn had parse error or zero commands; cap at 3 rejections" \
-  --file apps/voice/gate.py \
-  --predict tests.test_gate::test_end_call_guard \
-  --predict tests.test_gate::test_silence_rule \
-  --benchmark voice-pack \
-  --evaluator pytest.junit \
-  --candidate <git-sha>
+sim-mem measure <attempt> --format junit \
+  --results with-the-change.xml --baseline without-it.xml \
+  --dropped --note "fixed the timeout case but broke the 503 case"
 ```
 
-### 3. Ingest an objective evaluator artifact
-
-Supports `replay-pack` (`skysay.replay_pack_results.v1`), `workflow-replay` (`workflow_decision_replay.py`), `pytest-junit`, and `eval-json` (`sim.eval_result.v1`). Use the same `--evaluator` and `--benchmark` committed in step 2:
+**4. Read the log.**
 
 ```bash
-sim-mem --workspace /path/to/repo ingest \
-  --proposal PROP-1 \
-  --format pytest-junit \
-  --artifact junit.xml \
-  --benchmark voice-pack \
-  --evaluator pytest.junit \
-  --candidate <git-sha> \
-  --accepted
+sim-mem view
 ```
 
-### 4. Carry verified experience across a model or benchmark shift
-
-```bash
-sim-mem --store ./source/.sim carry \
-  --dest ./target/.sim \
-  --into-domain coding \
-  --into-benchmark suite_v2 \
-  --into-model gemini-3.8-flash
+```text
+## retry-gives-up-early
+- 2026-03-02-1f0c9a3e: Retry on a timeout as well as on a 503
+    files: src/client/retry.py
+    predicted to fix (1): tests.test_retry.RetryTest::test_timeout_is_retried
+    measured: 1 of 1 predicted fixed, 0 missed, 0 already passing, 1 regressed, 0 improved without being predicted
+      fixed: tests.test_retry.RetryTest::test_timeout_is_retried (fail -> pass)
+      regressed: tests.test_retry.RetryTest::test_503_is_retried (pass -> fail)
+    decided: DROPPED by the author -- fixed the timeout case but broke the 503 case
+    setting: junit, benchmark -, revision -; compared by sim-default; now 41 pass, 1 fail, 0 skip
+    results 2026-03-02T10:14:09Z (from the file), prediction 2026-03-02T10:02:51Z (clock times, not proof)
 ```
 
----
+A typo in a prediction is corrected with `sim-mem amend <attempt> --predict <case>` or removed with `sim-mem withdraw <attempt>`, as long as the attempt is not measured.
 
-## Agent & Harness Integrations
+The store is `./sim-log` unless you pass `--store <directory>`. Commit it with your code.
 
-| Platform | Adapter | What it does |
-|---|---|---|
-| **Claude Code / Codex / Antigravity** | `sim-mem-mcp` (stdio MCP) + `adapters/skill/SKILL.md` | Native `sim_read_context`, `sim_propose`, `sim_ingest_eval`, `sim_carry`, `sim_audit`, `sim_directive_*` tools with explicit canonical workspace routing |
-| **Claude Code Hooks** | `adapters/claude_hooks/session_start.py`, `stop_audit.py` | Frozen bounded session snapshot of active directives & SIM status + non-blocking stop notice for pending proposals |
-| **Hermes Agent** | `adapters/hermes_plugin/` (`plugin.yaml` + `__init__.py`) | Standalone plugin coexisting with OpenViking; observes `on_skill_lifecycle` with model/provider provenance and registers `sim_*` tools |
-| **OpenClaw** | `adapters/openclaw/SKILL.md` | Drop-in OpenClaw skill backed by `sim-mem` CLI |
-| **Legacy Migration** | `sim-mem migrate --kind claude-memory\|hermes-curator` | Non-destructive SHA-256 manifest migration separating standing directives from quarantined legacy notes (zero pollution of verified `ledger.json`) |
+## What you can rely on
 
----
+- **Measured and decided are separate.** `measured` is computed from the two results files. `decided` is what the author said they did. The view says so when a change was kept although nothing predicted was fixed, or although something regressed.
+- **A run that cannot be compared is refused, not recorded.** The two runs must ask the same cases with the same evaluator, benchmark and instrument, and each must have measured something. A refused measurement leaves the attempt unmeasured.
+- **An attempt is measured once.** A second run of the same change is a new attempt. A measured attempt cannot be amended or withdrawn.
+- **The order of prediction and measurement is recorded, not enforced.** Both are clock times. When the results are older than the prediction, the view says `PREDICTION WRITTEN AFTER THE RESULTS`. Amending a prediction resets its time. Nothing stops anyone from editing a file or its time, so read the timing as evidence.
+- **Private-looking text is refused.** The store holds case names, statuses, hashes and the author's short text. Text that looks like a path on someone's machine, an email address, a phone number, a call id or a key is refused before anything is written. Failure messages and tracebacks in a results file are never copied.
+- **One file per attempt.** Files are named by date and a random id, and there is no counter or index. Two git branches that each add an attempt add two files and merge without a conflict.
+- **Every file in the store is an attempt.** Any other file there is an error that names the file, because a file the view skipped would be an attempt nobody can see.
 
-## Reproducible Evaluations
+What counts as fixed: a predicted case is `fixed` when it did not pass in the baseline and passes with the change. One that passed in both runs is `already passing`. One that does not pass with the change is `missed`.
 
-### Tier 1 — Deterministic Mechanism, Contract, Privacy & Concurrency Suite (zero API cost)
+## Attaching it to a test
+
+The log reads two formats. Any test that can write one of them per run can be logged.
+
+### JUnit XML
+
+`--format junit` reads the `testcase` elements of a JUnit report, as `pytest --junitxml`, Gradle, Maven, Jest and most runners write it. A case is `classname::name`. Characters outside `A-Z a-z 0-9 _ . : / @ # [ ] ( ) = , + -` become `_`. A report does not say what it measured, so `--benchmark`, `--revision` and `--baseline-revision` are your statement and the view marks them `(stated)`.
+
+### Evaluation JSON (`sim.eval_result.v2`)
+
+For any other evaluator, write one document per run. A project with its own results format converts it to this.
+
+```json
+{
+  "schema": "sim.eval_result.v2",
+  "evaluator_id": "replay",
+  "benchmark_id": "failed-requests-2026-02",
+  "instrument": {"manifest_sha256": "…", "judge_sha256": "…"},
+  "labels": {"model": "model-a"},
+  "candidate_ref": "3f2a9c1",
+  "cases": {"case_01:answers_in_time": "pass", "case_02:answers_in_time": "fail"}
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `evaluator_id`, `benchmark_id` | Required. Which evaluator ran, over which set of cases. Both must be equal in the two runs. |
+| `cases` | Required. Case name to `pass`, `fail` or `skip`. Both runs must list the same names. |
+| `instrument` | Optional. Short strings (usually hashes) naming what did the measuring. Every entry must be equal in the two runs, or the pair is refused. |
+| `labels` | Optional. Short strings shown in the view, such as a model name. They may differ between the two runs. The view marks an attempt whose benchmark, instrument or labels differ from the newest attempt's as `DIFFERENT SETTING`. |
+| `candidate_ref` | Optional. The revision that was measured. |
+| `uncommitted_edits` | Optional. `true` when the measured tree had edits its revision does not name. |
+| `measured_at` | Optional. When the run finished, as `2026-01-31T12:00:00Z`. Without it the file's modification time is used. |
+| `source_sha256` | Optional. For a converted document: the hash of the evaluator's own results file. Without it the document itself is hashed. |
+| `detail` | Optional. Case name to a short text shown in place of the bare status, such as `pass 4/5`. |
+| `comparison` | Optional, in the run with the change only: `{"rule": "<name>", "regressed": [...], "improved": [...]}` when the evaluator has its own rule for what regressed. The view names the rule. An `improved` case must still not pass in the baseline and pass now. |
+| `stated_by_author` | Optional. Names of `revision`, `benchmark`, instrument or label entries that a person supplied and the evaluator did not record. |
+
+Unknown keys are refused. Without `comparison`, the log's own rule applies (`sim-default`): regressed is a pass that no longer passes, a fail that became a skip, or a skip that became a fail; improved is anything that did not pass and now passes.
+
+### For agents
+
+[`adapters/skill/SKILL.md`](adapters/skill/SKILL.md) is an optional skill that gives an agent the commands above. It does not change how the agent uses its memory.
+
+## About the earlier version and its benchmark
+
+Version 0.1.0 of this package was a broader memory system with directives, a migration from other memory formats, session hooks, an MCP server and a carry between models. Version 0.2.0 removes all of that; see [CHANGELOG.md](CHANGELOG.md).
+
+The 0.1.0 README carried a benchmark table comparing memory arms rendered into a model's prompt. That benchmark measured the removed parts (the `full`, `paper` and problem-only renders, the carry and the quarantine). It says nothing about this version, so the numbers are no longer in this README. The evaluation report and the benchmark scripts (`docs/EVALUATION.md`, `evals/`) are still in the tree as a record of 0.1.0; they do not run against this version. This version has no benchmark of its own. The 0.1.0 README also claimed that the tool had replaced a multi-gigabyte memory database and several hundred memory files on a workstation; that replacement was undone and the claim is withdrawn.
+
+## Development
 
 ```bash
 python3 -m unittest discover -s tests -v
-python3 evals/mechanism_suite.py
 ```
 
-Verifies pre-commitment tamper detection, exact replay-pack regression parity (`pass->fail`, `pass->skip`, `fail->skip`, `skip->fail`, dropped case, crash/all-skip/instrument-mismatch quarantine), workflow `(set, case, index)` collision resistance, 20 privacy fuzz vectors, 120 concurrent multi-process `flock` transactions, and legacy memory footprint reduction.
-
-### Tier 2 — Live LLM Paired CRSI Benchmark
-
-```bash
-XAI_API_KEY=... python3 evals/live_crsi_eval.py --pairs 6 --rounds 3 --candidates 2
-```
-
-Runs independent source-RSI runs on preregistered disjoint evolve/held-out executable harness suites inside an OS-sandboxed subprocess (`sandbox-exec` deny-default Seatbelt profile blocking network and host filesystem access on macOS, plus `python3 -I`, sanitized env, and AST/dunder guard), genuinely pre-committing each candidate's predictions before evaluation and ingesting both accepted and rejected candidates into SIM. Forks each identical source-evolved harness into matched-budget target arms (`cold_start`, `harness_transfer`, `problem_only`, `narrative_memory`, `full_sim`) using ONE shared LLM proposer and deterministic selector, saving auditable run artifacts and computing exact integer-count Wilcoxon signed-rank statistics.
+MIT licence.

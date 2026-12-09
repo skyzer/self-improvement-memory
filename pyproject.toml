@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "self-improvement-memory"
-version = "0.1.0"
-description = "Self-Improvement Memory (SIM) for Continual Recursive Self-Improvement of AI agent harnesses (arXiv:2611.18856v1)"
+version = "0.2.0"
+description = "An experiment log for changes measured by a test: what was predicted, what was fixed, missed and regressed, and whether the change was kept (after arXiv:2611.18856)"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.11"
 authors = [
   {name = "Artur Schaback"},
 ]
-keywords = ["ai-agents", "harness-optimization", "recursive-self-improvement", "memory", "mcp", "evals"]
+keywords = ["experiment-log", "evals", "testing", "junit", "ai-agents", "harness-optimization"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
@@ -25,7 +25,6 @@ classifiers = [
 
 [project.scripts]
 sim-mem = "sim_memory.cli:main"
-sim-mem-mcp = "sim_memory.mcp_server:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
