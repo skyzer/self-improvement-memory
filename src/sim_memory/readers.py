@@ -9,7 +9,8 @@ pair when the two cannot be compared, and returns a *reading*: case statuses
 before and after, what regressed, the setting, and a hash and a time for the
 results.  Names, statuses, hashes, short labels and a share such as ``4/5``
 are all that leave a results file, and every name is taken exactly as it is
-written or refused.
+written or refused.  A case name is any one line of printable text; ids and
+keys are plain identifiers.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping
 
-from .core import DEFAULT_RULE, PASS, SKIP, STATUSES, TIME_FORMAT, SimError, default_regressed, public_name, public_text, utc
+from .core import DEFAULT_RULE, PASS, SKIP, STATUSES, TIME_FORMAT, SimError, case_name, default_regressed, public_name, public_text, utc
 
 EVAL_SCHEMA = "sim.eval_result.v2"
 EVAL_REQUIRED = {"schema", "evaluator_id", "benchmark_id", "cases"}
@@ -49,7 +50,7 @@ def _statuses(cases: Any, *, where: str) -> dict[str, str]:
     if not isinstance(cases, dict) or not cases:
         raise SimError(f"{where} has no cases")
     for name, status in cases.items():
-        public_name(name, what=f"a case name in {where}")
+        case_name(name, what=f"a case name in {where}")
         if status not in STATUSES:
             raise SimError(f"not comparable: {where} gives {name} the status {status!r}; it must be pass, fail or skip")
     return dict(cases)
@@ -169,11 +170,7 @@ def _junit_cases(path: Path) -> tuple[dict[str, str], bytes]:
     cases: dict[str, str] = {}
     for case in root.iter("testcase"):
         classname, name = case.get("classname") or "", case.get("name") or ""
-        # Nothing is rewritten, so two different tests never share an id.  With this rule the last "::" of an id is
-        # always the separator, and a name outside the identifier alphabet is refused by ``_statuses`` below.
-        if "::" in name or name.startswith(":"):
-            raise SimError(f"{path.name}: the test name {name[:80]!r} contains '::' or starts with ':', which the case id classname::name cannot hold")
-        identifier = f"{classname}::{name}" if classname else name
+        identifier = f"{classname}::{name}" if classname else name  # as the report writes them; nothing is replaced
         if identifier in cases:
             raise SimError(f"not comparable: {path.name} lists {identifier} twice")
         failed = case.find("failure") is not None or case.find("error") is not None

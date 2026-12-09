@@ -183,10 +183,15 @@ class LogTest(unittest.TestCase):
             "a phone number": {"labels": {"engine": "rang +94770000000"}},
         }
         refused = list(refused.items()) + [
-            # a name is taken exactly as written, or refused: nothing is trimmed into another name
-            ("not a plain identifier", {"cases": BEFORE | {"case with spaces": "pass"}}),
-            ("not a plain identifier", {"cases": BEFORE | {" case_03 ": "pass"}}),
-            ("not a plain identifier", {"cases": BEFORE | {"case_03\n": "pass"}}),
+            # a case name is one line of printable text, taken exactly as written: nothing is trimmed into another name
+            ("' case_03 ' is not a case name", {"cases": BEFORE | {" case_03 ": "pass"}}),
+            ("is not a case name", {"cases": BEFORE | {"case_03\n": "pass"}}),
+            ("is not a case name", {"cases": BEFORE | {"case\t03": "pass"}}),
+            ("is not a case name", {"cases": BEFORE | {"case\u00a003": "pass"}}),  # a no-break space is not printable text
+            ("is not a case name", {"cases": BEFORE | {"": "pass"}}),
+            ("is not a case name", {"cases": BEFORE | {"c" * 301: "pass"}}),
+            ("an email address", {"cases": BEFORE | {"test_signup[someone@example.com]": "pass"}}),
+            # ids and keys stay plain identifiers
             ("not a plain identifier", {"candidate_ref": 7}),
             ("not a plain identifier", {"evaluator_id": " fixture-eval"}),
             ("not a plain identifier", {"labels": {"two words": "x"}}),
@@ -206,7 +211,7 @@ class LogTest(unittest.TestCase):
         for message, overrides in refused:
             with self.subTest(message, overrides=sorted(overrides)), self.assertRaisesRegex(sim.SimError, message):
                 sim.read_eval_json(self.document("after", overrides.pop("cases", BEFORE), **overrides), good)
-        with self.assertRaisesRegex(sim.SimError, "not a plain identifier"):  # a pair no prediction could have matched
+        with self.assertRaisesRegex(sim.SimError, "is not a case name"):  # a pair no prediction could have matched
             sim.read_eval_json(self.document("padded-after", {" t ": "pass"}), self.document("padded-before", {" t ": "fail"}))
         with self.assertRaisesRegex(sim.SimError, "a baseline carries no comparison"):
             sim.read_eval_json(good, self.document("other", BEFORE, comparison={"rule": "r", "regressed": []}))
@@ -447,8 +452,8 @@ class LogTest(unittest.TestCase):
             ("a call id", {"what": "from call_0123456789abcdef0123"}),
             ("a key", {"what": "with " + "glpat-" + "x" * 20}),
             ("--problem looks like it contains a key", {"problem": "glpat-" + "x" * 20}),  # a slug, and still checked
-            ("plain identifier", {"predicted": ["case 01 with spaces"]}),
-            ("plain identifier", {"predicted": [" case_01:guard "]}),  # not trimmed into a name that would match
+            ("is not a case name", {"predicted": [" case_01:guard "]}),  # not trimmed into a name that would match
+            ("is not a case name", {"predicted": ["case_01:guard\n"]}),
             ("inside the repository", {"files": ["../outside.py"]}),
             ("inside the repository", {"files": ["C:client.py"]}),
             ("inside the repository", {"files": ["\\\\server\\share\\client.py"]}),
@@ -508,10 +513,7 @@ class LogTest(unittest.TestCase):
             "must ask the same cases": self.junit("b1", {one: "pass"}),
             "measured nothing": self.junit("b2", {one: "skip", two: "skip"}),
             "has no cases": self.junit("b3", {}),
-            # a test name is never rewritten into an id, so two different tests cannot become one case
-            "test_one\\[x y\\]' is not a plain identifier": self.junit("b7", {("tests.test_retry", "test_one[x y]"): "pass", two: "fail"}),
-            "contains '::' or starts with ':'": self.junit("b8", {("tests", "test_retry::test_one"): "pass", two: "fail"}),
-            "contains '::' or starts with": self.junit("b9", {("tests:", ":test_one"): "pass", two: "fail"}),
+            "test_one ' is not a case name": self.junit("b7", {("tests.test_retry", "test_one "): "pass", two: "fail"}),  # padded
         }
         (self.tmp / "b4.xml").write_text("<testsuite><testcase classname='tests.test_retry' name='test_one'/>"
                                          "<testcase classname='tests.test_retry' name='test_one'/></testsuite>", encoding="utf-8")
@@ -521,12 +523,48 @@ class LogTest(unittest.TestCase):
                 sim.read_junit(good, baseline)
         with self.assertRaisesRegex(sim.SimError, "every case in b2.xml is a skip"):  # the run with the change measured nothing
             sim.read_junit(refused["measured nothing"], good)
-        # A parametrised test that changed between the runs: "test[x y]" before, "test[x_y]" now.  Not one case.
+        # A parametrised test that changed between the runs: "test[x y]" before, "test[x_y]" now.  Two names, two cases.
         renamed = self.junit("b10", {("tests", "test[x_y]"): "pass"})
-        with self.assertRaisesRegex(sim.SimError, "not a plain identifier"):
+        with self.assertRaisesRegex(sim.SimError, "must ask the same cases \\(differs: tests::test\\[x y\\], tests::test\\[x_y\\]\\)"):
             sim.read_junit(renamed, self.junit("b11", {("tests", "test[x y]"): "fail"}))
         with self.assertRaisesRegex(sim.SimError, "a path on someone's machine"):
             sim.read_junit(self.junit("b6", {("tests", "test[/Users/someone/x]"): "pass"}), good)
+
+    def test_a_runners_own_test_names_are_cases_exactly_as_the_report_writes_them(self) -> None:
+        # A Jest-style report (sentences for names), a pytest id with a space and a comma, and a name holding "::".
+        logo, users, vector = ("Header renders", "should show the logo"), ("tests.test_api", "test_get[GET /users, 200]"), \
+            ("tests.test_cpp", "test_symbol[std::vector]")
+        before = self.junit("before", {logo: "fail", users: "fail", vector: "pass", ("Header renders", "should show the menu"): "pass"})
+        after = self.junit("after", {logo: "pass", users: "pass", vector: "fail", ("Header renders", "should show the menu"): "pass"})
+        attempt = self.predict("Header renders::should show the logo", "tests.test_api::test_get[GET /users, 200]",
+                               "Header renders::should show the menu")
+        measured = sim.measure(self.store, attempt, reading=sim.read_junit(after, before), kept=True)["measured"]
+
+        self.assertEqual([row["id"] for row in measured["fixed"]],
+                         ["Header renders::should show the logo", "tests.test_api::test_get[GET /users, 200]"])
+        self.assertEqual(measured["already_passing"], ["Header renders::should show the menu"])
+        self.assertEqual(measured["regressed"], [{"id": "tests.test_cpp::test_symbol[std::vector]", "was": "pass", "now": "fail"}])
+        # In the view a name with a space is in quotes, so a list of names reads one way only.
+        text = sim.view(self.store)
+        self.assertIn('    predicted to fix (3): "Header renders::should show the logo", "Header renders::should show the menu", '
+                      '"tests.test_api::test_get[GET /users, 200]"\n', text)
+        self.assertIn('      fixed: "Header renders::should show the logo" (fail -> pass), '
+                      '"tests.test_api::test_get[GET /users, 200]" (fail -> pass)\n', text)
+        self.assertIn('      already passing: "Header renders::should show the menu"\n', text)
+        self.assertIn("      regressed: tests.test_cpp::test_symbol[std::vector] (pass -> fail)\n", text)
+
+        # The same names in an evaluation document and on the command line.
+        spaced = self.predict("test_get[GET /users]", 'says "hello, world"')
+        record = self.measure(spaced, {"test_get[GET /users]": "pass", 'says "hello, world"': "fail"},
+                              before={"test_get[GET /users]": "fail", 'says "hello, world"': "fail"}, kept=False)
+        self.assertEqual([row["id"] for row in record["measured"]["fixed"]], ["test_get[GET /users]"])
+        self.assertIn('      missed: "says \\"hello, world\\"" (fail -> fail)\n', sim.view(self.store))
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.assertEqual(cli.main(["--store", str(self.store), "predict", "--problem", "header-logo", "--what", "Show the logo",
+                                       "--predict", "Header renders::should show the logo"]), 0)
+        self.assertEqual([attempt["predicted"] for attempt in sim.load_attempts(self.store) if attempt["problem"] == "header-logo"],
+                         [["Header renders::should show the logo"]])
+        self.assertRegex(printed.getvalue(), r"^\d{4}-\d{2}-\d{2}-[0-9a-f]{8}\n$")
 
     # -- the command line ------------------------------------------------------
 

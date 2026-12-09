@@ -73,25 +73,44 @@ class SimError(ValueError):
     """The log refuses this; the message says why."""
 
 
-def public_text(value: Any, *, what: str, limit: int = 600) -> str:
-    """The author's free text with its white space collapsed, or a refusal when it matches a private pattern."""
-
-    text = " ".join(value.split()) if isinstance(value, str) else ""
-    if not text or len(text) > limit:
-        raise SimError(f"{what} must be text of 1 to {limit} characters")
+def _not_private(text: str, *, what: str) -> str:
     for label, pattern in _PRIVATE:
         if pattern.search(text):
             raise SimError(f"{what} looks like it contains {label}; text matching that pattern is refused")
     return text
 
 
+def public_text(value: Any, *, what: str, limit: int = 600) -> str:
+    """The author's free text with its white space collapsed, or a refusal when it matches a private pattern."""
+
+    text = " ".join(value.split()) if isinstance(value, str) else ""
+    if not text or len(text) > limit:
+        raise SimError(f"{what} must be text of 1 to {limit} characters")
+    return _not_private(text, what=what)
+
+
 def public_name(value: Any, *, what: str) -> str:
-    """A name exactly as given, or a refusal.  Nothing is trimmed or rewritten: a name is matched character by character."""
+    """An id or a key exactly as given, or a refusal: an evaluator, a benchmark, a revision, a rule, a label key."""
 
     if not isinstance(value, str) or not NAME_RE.fullmatch(value):
         raise SimError(f"{what} {repr(value)[:80]} is not a plain identifier "
                        "(letters, digits and _ . : / @ # [ ] ( ) = , + - with no spaces, starting with a letter, a digit or _)")
-    return public_text(value, what=what, limit=300)
+    return _not_private(value, what=what)
+
+
+def case_name(value: Any, *, what: str) -> str:
+    """A case name exactly as given, or a refusal.
+
+    A test runner names its cases freely ("Header renders::should show the
+    logo", "test_get[GET /users]"), so a case name is any one line of
+    printable text.  It is never trimmed or rewritten: two different names
+    stay two different cases, and a prediction matches character by character.
+    """
+
+    if not isinstance(value, str) or not 1 <= len(value) <= 300 or value != value.strip() or not value.isprintable():
+        raise SimError(f"{what} {repr(value)[:80]} is not a case name: one line of printable text, 1 to 300 characters, "
+                       "with no white space at either end")
+    return _not_private(value, what=what)
 
 
 def repository_path(value: Any) -> str:
@@ -177,7 +196,7 @@ def _prediction(*, problem: str, what: str, files: Sequence[str], predicted: Seq
         "problem": public_text(problem, what="--problem"),
         "what": public_text(what, what="--what"),
         "files": sorted({repository_path(path) for path in files}),
-        "predicted": sorted({public_name(item, what="--predict") for item in predicted}),
+        "predicted": sorted({case_name(item, what="--predict") for item in predicted}),
         "predicted_at": utc(),
     }
 
@@ -295,8 +314,14 @@ def _short(value: Any) -> str:
     return (text[:12] if re.fullmatch(r"[0-9a-f]{40,64}", text) else text) or "-"
 
 
+def _name(name: str) -> str:
+    """A case name as the view prints it: in quotes when it holds a space or anything else outside the identifier alphabet."""
+
+    return name if NAME_RE.fullmatch(name) else json.dumps(name, ensure_ascii=False)
+
+
 def _moves(rows: Sequence[Any]) -> str:
-    return ", ".join(row if isinstance(row, str) else f"{row['id']} ({row['was']} -> {row['now']})" for row in rows)
+    return ", ".join(_name(row) if isinstance(row, str) else f"{_name(row['id'])} ({row['was']} -> {row['now']})" for row in rows)
 
 
 def _comparable(setting: Mapping[str, Any]) -> dict[str, Any]:
@@ -333,7 +358,7 @@ def view(store: Path, *, problem: str = "") -> str:
             lines.append(f"- {attempt['id']}: {attempt['what']}")
             if attempt["files"]:
                 lines.append(f"    files: {', '.join(attempt['files'])}")
-            lines.append(f"    predicted to fix ({len(attempt['predicted'])}): {', '.join(attempt['predicted'])}")
+            lines.append(f"    predicted to fix ({len(attempt['predicted'])}): {_moves(attempt['predicted'])}")
             result = attempt["measured"]
             if result is None:
                 lines.append(f"    NOT MEASURED (prediction written {attempt['predicted_at']})")

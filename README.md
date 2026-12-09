@@ -76,7 +76,7 @@ The store is `./sim-log` unless you pass `--store <directory>`. Commit it with y
 - **The order of prediction and measurement is recorded, not enforced.** Both are clock times. When the results are older than the prediction, the view says `PREDICTION WRITTEN AFTER THE RESULTS`. Amending a prediction resets its time. Nothing stops anyone from editing a file or its time, so read the timing as evidence.
 - **Text matching a list of private-looking patterns is refused.** The store holds case names, statuses, hashes, short labels and the author's short text (`--problem`, `--what`, `--file`, `--note`). Each is refused before anything is written when it matches one of these patterns: a home, system or drive-letter path (`/Users/…`, `~/…`, `C:\…`), an email address, a phone number written with a leading `+` (with or without spaces, brackets, dots or hyphens), a call id (`call_`, `CA`, `RE` or `SM` followed by 16 or more hex digits), or an API key with a known prefix (`sk-`, `ghp_`, `gho_`, `glpat-`, `xai-`, `AIza`). This is a pattern check, not a guarantee: private text in another form is not caught, so read an attempt file before you publish it.
 - **No message text is copied from a results file.** From a JUnit report only test names and statuses are read. From an evaluation document only the keys in the table below are read: per case that is a status and an optional share such as `4/5`. `instrument` and `labels` are short strings the evaluator chooses, and they go through the pattern check above.
-- **A name is taken exactly as written, or refused.** Case names, ids and keys are never trimmed or rewritten, so a name in the log is the name in the results file.
+- **A name is taken exactly as written, or refused.** A case name is any one line of printable text, 1 to 300 characters, with no white space at either end: `tests.test_retry::test_waits`, `Header renders::should show the logo`, `test_get[GET /users]`. It is never trimmed or rewritten, in a report, in an evaluation document or in `--predict`, so two different names are always two different cases and a prediction matches character by character. Case names go through the pattern check above. Ids and keys (the evaluator, the benchmark, a revision, a rule name, instrument and label keys) are plain identifiers: letters, digits and `_ . : / @ # [ ] ( ) = , + -`, with no spaces.
 - **One file per attempt.** Files are named by date and a random id, and there is no counter or index. Two git branches that each add an attempt add two files and merge without a conflict.
 - **Every file in the store is an attempt.** Any other file there is an error that names the file, because a file the view skipped would be an attempt nobody can see.
 
@@ -86,6 +86,8 @@ What counts as fixed: a predicted case is `fixed` when it did not pass in the ba
 
 - **Two commands at the same moment.** There is no lock. Two processes that measure or amend the same attempt at once can both pass the "not measured yet" check, and the later write wins.
 - **Times have one-second resolution.** A prediction written in the same second as the results is not flagged as written after them.
+- **A case name that looks private is refused whole.** The pattern check also runs on case names, so a test named `test_get[GET /home/feed]` or `test_signup[someone@example.com]` is refused and its report cannot be logged as it is.
+- **A JUnit id does not record where the classname ends.** `classname::name` is joined as written. A report that lists the same id twice is refused; two reports in which a test moved between class and name around a `::` are not told apart.
 - **The untouched-home test compares files.** It detects a change to any file under its fixture home. It cannot detect a read, or a write to an absolute path outside that home. Python may also cache bytecode beside the installed package, as it does for any package.
 
 ## Attaching it to a test
@@ -94,7 +96,7 @@ The log reads two formats. Any test that can write one of them per run can be lo
 
 ### JUnit XML
 
-`--format junit` reads the `testcase` elements of a JUnit report, as `pytest --junitxml`, Gradle, Maven, Jest and most runners write it. A case is `classname::name`, exactly as the report writes them. A report is refused when a test's id has a character outside `A-Z a-z 0-9 _ . : / @ # [ ] ( ) = , + -` (a space in a parametrised name, for example), or when a test name contains `::` or starts with `:`. Nothing is replaced, so two different tests never become one case. Rename the test, or convert the report to the evaluation JSON below with ids of your own. A report does not say what it measured, so `--benchmark`, `--revision` and `--baseline-revision` are your statement and the view marks them `(stated)`.
+`--format junit` reads the `testcase` elements of a JUnit report, as `pytest --junitxml`, Gradle, Maven, Jest and most runners write it. A case is `classname::name`, exactly as the report writes them, spaces and punctuation included; with no classname it is the name alone. Nothing is replaced, so two different tests never become one case, and a test that was renamed between the two runs makes the pair "not comparable". Quote the name in the shell: `--predict "Header renders::should show the logo"`. The view prints a name in quotes when it holds a space. A report does not say what it measured, so `--benchmark`, `--revision` and `--baseline-revision` are your statement and the view marks them `(stated)`.
 
 ### Evaluation JSON (`sim.eval_result.v2`)
 
@@ -115,7 +117,7 @@ For any other evaluator, write one document per run. A project with its own resu
 | Key | Meaning |
 | --- | --- |
 | `evaluator_id`, `benchmark_id` | Required. Which evaluator ran, over which set of cases. Both must be equal in the two runs. |
-| `cases` | Required. Case name to `pass`, `fail` or `skip`. Both runs must list the same names. A name uses the JUnit alphabet above, with no spaces. |
+| `cases` | Required. Case name to `pass`, `fail` or `skip`. Both runs must list the same names. A case name is one line of printable text, as described above. |
 | `instrument` | Optional. Short strings (usually hashes) naming what did the measuring. Every entry must be equal in the two runs, or the pair is refused. A value that is not a string is refused. |
 | `labels` | Optional. Short strings shown in the view, such as a model name. They may differ between the two runs. The view marks an attempt whose benchmark, instrument or labels differ from the newest attempt's as `DIFFERENT SETTING`. |
 | `candidate_ref` | Optional. The revision that was measured. |

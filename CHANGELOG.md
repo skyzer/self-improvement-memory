@@ -21,7 +21,7 @@ The package has one job now: an experiment log for changes measured by a test. I
 
 - `sim-mem propose` and `sim-mem ingest` are `sim-mem predict` and `sim-mem measure`. `measure` requires `--kept` or `--dropped`.
 - The evaluation JSON document is `sim.eval_result.v2` with a closed set of keys. `sim.eval_result.v1` is refused.
-- A JUnit case is `classname::name` exactly as the report writes it. A report with a test id outside the identifier alphabet is refused; nothing is replaced.
+- A JUnit case is `classname::name` exactly as the report writes it, spaces and punctuation included. Nothing is replaced. A case name is any one line of printable text; ids and keys stay plain identifiers.
 - Measured and decided are separate fields, and the view says when a change was kept although nothing predicted was fixed.
 
 ### Added
