@@ -128,7 +128,7 @@ Unknown keys are refused. Without `comparison`, the log's own rule applies (`sim
 
 Version 0.1.0 of this package was a broader memory system with directives, a migration from other memory formats, session hooks, an MCP server and a carry between models. Version 0.2.0 removes all of that; see [CHANGELOG.md](CHANGELOG.md).
 
-The 0.1.0 README carried a benchmark table comparing memory arms rendered into a model's prompt. That benchmark measured the removed parts (the `full`, `paper` and problem-only renders, the carry and the quarantine). It says nothing about this version, so the numbers are no longer in this README. The evaluation report and the benchmark scripts (`docs/EVALUATION.md`, `evals/`) are still in the tree as a record of 0.1.0; they do not run against this version. This version has no benchmark of its own. The 0.1.0 README also claimed that the tool had replaced a multi-gigabyte memory database and several hundred memory files on a workstation; that replacement was undone and the claim is withdrawn.
+The 0.1.0 README carried a benchmark table comparing memory arms rendered into a model's prompt. That benchmark measured the removed parts (the `full`, `paper` and problem-only renders, the carry and the quarantine). It says nothing about this version, so the numbers, the evaluation report and the benchmark scripts are no longer in the tree. They remain in the git history at the 0.1.0 commit. This version has no benchmark of its own. The 0.1.0 README also claimed that the tool had replaced a multi-gigabyte memory database and several hundred memory files on a workstation; that replacement was undone and the claim is withdrawn.
 
 ## Development
 
