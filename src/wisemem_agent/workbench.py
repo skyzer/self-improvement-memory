@@ -12,7 +12,10 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from wisemem.analysis import _bound_markdown, _format_diff_text, _md_code, _md_escape, audit
-from wisemem.core import SimError
+from wisemem.core import SimError, load_attempts
+
+from .detect import detect_runtime
+from .hooks import _attempt_order_key, _attempt_recorded_model, _attempt_reverified_under_model
 
 UPGRADE_PLAN_SCHEMA = "sim.upgrade_plan.v1"
 
@@ -23,7 +26,7 @@ def _predict_command_template(
     problem: str,
     files: list[str],
     cases: list[str],
-    reference_id: str,
+    reference_label: str,
 ) -> str:
     argv = [
         "wisemem",
@@ -33,7 +36,7 @@ def _predict_command_template(
         "--problem",
         problem,
         "--what",
-        f"<TODO: describe re-verification under reference {reference_id}>",
+        f"<TODO: describe re-verification under {reference_label}>",
     ]
     for path in files:
         argv.extend(["--file", path])
@@ -45,21 +48,144 @@ def _predict_command_template(
 def build_upgrade_plan(
     store: Path,
     *,
-    reference_id: str,
+    reference_id: str | None = None,
     evaluator: str | None = None,
+    model_override: str | None = None,
+    harness_override: str | None = None,
+    runtime: Mapping[str, Any] | None = None,
+    allow_home_config: bool = True,
 ) -> dict[str, Any]:
-    """Generate a structured human-review & re-verification plan against an explicit reference attempt."""
+    """Generate a structured human-review & re-verification plan.
 
-    if not reference_id:
+    - With explicit ``reference_id``: compares every kept attempt's full setting
+      against ``reference_id`` via ``wisemem.audit``.
+    - Without ``reference_id``: automatically detects the active runtime model
+      (Claude Code, Codex, Gemini CLI, Antigravity, or ``--model``) and lists
+      every kept attempt recorded under a different model that has not been
+      superseded by a strictly later covering clean kept run under the active
+      model (matching problem, evaluator, benchmark, files, and fixed cases).
+    """
+
+    if reference_id == "":
         raise SimError("--reference must name a measured attempt id")
+
+    if reference_id is None:
+        detected = (
+            dict(runtime)
+            if runtime is not None
+            else detect_runtime(
+                model_override=model_override,
+                harness_override=harness_override,
+                allow_home_config=allow_home_config,
+            )
+        )
+        active_model = detected.get("model")
+        if not active_model:
+            raise SimError(
+                "could not auto-detect an active model; pass --reference <attempt-id> or --model <name>"
+            )
+        attempts = sorted(load_attempts(store), key=_attempt_order_key)
+        all_kept = [
+            att
+            for att in attempts
+            if att.get("measured") is not None and att.get("decided") is not None and att["decided"]["kept"]
+        ]
+        base_report = audit(store, evaluator=evaluator)
+        flagged_by_id = {item["id"]: item for item in base_report["flagged_kept"]}
+        all_files: set[str] = set()
+        all_fixed_cases: set[str] = set()
+        items: list[dict[str, Any]] = []
+        by_problem: dict[str, dict[str, Any]] = {}
+
+        for att in all_kept:
+            if evaluator is not None and att["measured"]["setting"]["evaluator"] != evaluator:
+                continue
+            rec_model = _attempt_recorded_model(att)
+            if not rec_model or rec_model == active_model:
+                continue
+            if _attempt_reverified_under_model(att, all_kept, active_model):
+                continue
+            aid = att["id"]
+            files = list(att["files"])
+            fixed_cases = [row["id"] for row in att["measured"]["fixed"]]
+            all_files.update(files)
+            all_fixed_cases.update(fixed_cases)
+            flagged = flagged_by_id.get(aid)
+            diff = {
+                "evaluator": None,
+                "benchmark": None,
+                "instrument": {},
+                "labels": {"model": {"actual": rec_model, "reference": active_model}},
+            }
+            items.append({
+                "id": aid,
+                "problem": att["problem"],
+                "what": att["what"],
+                "files": files,
+                "fixed_cases": fixed_cases,
+                "diff": diff,
+                "overlapping_flags": flagged["flags"] if flagged is not None else None,
+                "review_note": (
+                    f"Re-verify fixed cases under active model {active_model}."
+                    if fixed_cases
+                    else "No predicted cases were fixed in this earlier run; human review needed (no predict template emitted)."
+                ),
+            })
+            if fixed_cases:
+                group = by_problem.setdefault(att["problem"], {"files": set(), "cases": set(), "attempt_ids": []})
+                group["files"].update(files)
+                group["cases"].update(fixed_cases)
+                group["attempt_ids"].append(aid)
+
+        ref_label = f"model {active_model}"
+        command_templates = [
+            {
+                "problem": slug,
+                "source_attempt_ids": group["attempt_ids"],
+                "files": sorted(group["files"]),
+                "cases": sorted(group["cases"]),
+                "command": _predict_command_template(
+                    store=store,
+                    problem=slug,
+                    files=sorted(group["files"]),
+                    cases=sorted(group["cases"]),
+                    reference_label=ref_label,
+                ),
+            }
+            for slug, group in sorted(by_problem.items())
+        ]
+        return {
+            "schema": UPGRADE_PLAN_SCHEMA,
+            "store": str(store),
+            "evaluator_filter": base_report["evaluator_filter"],
+            "reference": {
+                "id": f"active:{active_model}",
+                "auto_detected": True,
+                "runtime": detected,
+            },
+            "counts": {
+                "different_setting_kept": len(items),
+                "unique_files": len(all_files),
+                "unique_fixed_cases": len(all_fixed_cases),
+                "command_templates": len(command_templates),
+                "flagged_kept_in_scope": len(base_report["flagged_kept"]),
+                "unmeasured_evaluator_unknown": len(base_report["unmeasured"]),
+            },
+            "unique_files": sorted(all_files),
+            "unique_fixed_cases": sorted(all_fixed_cases),
+            "different_setting_from_reference": items,
+            "command_templates": command_templates,
+            "flagged_kept_for_human_review": base_report["flagged_kept"],
+        }
+
     report = audit(store, reference_id=reference_id, evaluator=evaluator)
     different = report["different_setting"] or []
     flagged_by_id = {item["id"]: item for item in report["flagged_kept"]}
 
-    all_files: set[str] = set()
-    all_fixed_cases: set[str] = set()
-    items: list[dict[str, Any]] = []
-    by_problem: dict[str, dict[str, Any]] = {}
+    all_files = set()
+    all_fixed_cases = set()
+    items = []
+    by_problem = {}
 
     for entry in different:
         aid = entry["id"]
@@ -99,7 +225,7 @@ def build_upgrade_plan(
                 problem=slug,
                 files=sorted(group["files"]),
                 cases=sorted(group["cases"]),
-                reference_id=reference_id,
+                reference_label=f"reference {reference_id}",
             ),
         }
         for slug, group in sorted(by_problem.items())

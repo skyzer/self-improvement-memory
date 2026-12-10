@@ -820,6 +820,8 @@ def convert_file(
         "schema": EVAL_SCHEMA,
         "cases_count": len(cases),
         "source_sha256": source_sha,
+        "source_mtime": in_st.st_mtime,
+        "source_atime": in_st.st_atime,
         "measured_at_supplied": bool(measured_at),
         "timing_note": (
             "measured_at was recorded in the document."

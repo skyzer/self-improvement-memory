@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0
+
+Adds harness-agnostic runtime model detection & installed-agent auto-discovery across **Claude Code**, **Codex**, **Gemini CLI**, **Antigravity (Gemini Neon)**, and universal **`AGENTS.md`**, upgrades pre-edit and session-start hooks to **zero-noise compact risk-only gating** (0 bytes when clean), adds automatic model-stamping (`wisemem-agent record`), and makes `wisemem-agent upgrade-plan` work automatically without requiring `--reference`. Core `wisemem` remains strictly store-only (never touches `$HOME` or `AGENTS.md`).
+
+### Added
+
+- **Harness-agnostic runtime & agent auto-discovery (`src/wisemem_agent/detect.py`, `wisemem-agent discover`):** strictly read-only, symlink-refusing detection of the active `(harness, model, effort)` across Claude Code, Codex (including active `[profiles.*]`), Gemini CLI, Antigravity (`Gemini 4 Neon`), and generic/future harnesses (`CURSOR_*`, `OPENCODE_*`, `AIDER_*`, `WINDSURF_*`, `AGENT_MODEL`, `LLM_MODEL`), parsing local settings files (<= 256 KiB; skipped with `--no-home-config`) solely for whitelisted model/effort/hook keys without emitting secrets; discards outer-harness env model/effort when a different inner harness is selected.
+- **Low-noise automatic model-switch `session-start` (`sim.session_start.v1`) & upgraded risk-only `pre-edit`:** outputs **0 bytes** (`{}` for Gemini JSON hooks) whenever `--store` does not exist or no dropped attempts, audit-flagged kept attempts (all four core audit flags), or unverified cross-model drift apply; requires strictly later (`>`) covering clean kept runs (matching problem, evaluator, benchmark, files, and passing cases) before clearing model-drift alerts or dropped regression traps; emits a `Flagged files` startup index for harnesses without native `PreToolUse` hooks; handles malformed/deeply nested configs cleanly under `--fail-open`; resolves relative `--store` against non-symlink payload `cwd` for global hooks.
+- **Universal zero-manual setup (`wisemem-agent init`, `sim.init.v1` & `hook-config --target claude-code|codex|codex-hooks|gemini|agents-md|all`):** dry-run by default; with `--apply`, auto-discovers installed agents and idempotently wires universal `AGENTS.md` (`<!-- wisemem:start --> ... <!-- wisemem:end -->`) plus native project/global hooks for Claude Code, Codex, and Gemini CLI using `dir_fd` + `O_NOFOLLOW` + `flock` + atomic replace.
+- **Zero-manual model-stamping recorder (`wisemem-agent record`):** wraps `eval-json`, `junit`, `go-test`, and `node-test` measurements while auto-stamping `labels.model`, `labels.harness`, and `labels.effort` from `detect_runtime()`.
+- **Auto-detected `wisemem-agent upgrade-plan`:** `--reference` is now optional; omitting it auto-detects the active model and generates the re-verification checklist directly.
+
 ## 0.6.0
 
 Completes the clean brand/package rename to **`wisemem`** (*Wise Memory — Self-Improvement Memory*), adds Day-1 read-only git risk & test-runner scanning (`wisemem scan`), adds `go-test` and `node-test` converters to `wisemem-convert`, and expands the empirical benchmark suite with real historical reverted PRs from **OpenClaw**, **FastAPI**, **Pydantic**, and **HTTPX** plus Day-1 scans across **10 real repos** (including **Skysay** and **Unigox**).

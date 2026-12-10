@@ -65,9 +65,9 @@ jobs:
           test -s ../base-results.xml
 
       # Replace the attempt id with the attempt file committed in sim-log/,
-      # and pin `skyzer/self-improvement-memory@<full-commit-sha>` in production.
+      # and pin `skyzer/wise-memory-self-improvement-memory@<full-commit-sha>` in production.
       - name: Check predicted fixes and regressions
-        uses: skyzer/self-improvement-memory@main
+        uses: skyzer/wise-memory-self-improvement-memory@main
         with:
           store: sim-log
           attempt: "2026-03-02-1f0c9a3e"

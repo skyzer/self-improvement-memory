@@ -178,7 +178,7 @@ def _runner_next_steps(runners: list[str], top_file: str) -> list[str]:
     else:
         steps.append("Run your test/eval suite before and after the edit (JUnit XML or wisemem-convert -> eval-json)")
         steps.append("wisemem measure <id> --results after.xml --baseline baseline.xml --format junit --kept  # or --dropped --note '...'")
-    steps.append("wisemem-agent hook-config --target claude-code  # opt-in pre-edit briefing before touching hotspot files")
+    steps.append("wisemem-agent init --apply  # auto-discover installed agents (Claude Code, Codex, Gemini, Antigravity) & wire zero-noise AGENTS.md + hooks")
     return steps
 
 

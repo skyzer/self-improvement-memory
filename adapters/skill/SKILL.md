@@ -9,13 +9,13 @@ Use this when you are already running a test or eval to judge a change and the o
 
 This log is separate from your memory and works side by side with **Mem0**, **Honcho**, **Zep / Graphiti**, **Letta**, **Hindsight**, **LangMem**, **Supermemory**, **Cognee**, `claude-mem`, **OpenMemory**, `MEMORY.md`, `AGENTS.md`, or any other memory solution. Keep using your memory, notes and instruction files exactly as before. The core CLI writes only inside its store directory (`./sim-log` or `--store`), and `wisemem scan` is strictly read-only on `--repo` (writing zero files).
 
-1. **Before editing a file or fixing a failing case, query what was already tried:**
+1. **Do NOT run manual `wisemem why` on routine edits when tests are already local** (live benchmarks showed manual shell lookups add +23% tokens and +80% shell calls). Instead, rely on zero-noise automatic hooks (`wisemem-agent init --apply`), or run once at session start when `./sim-log` exists:
 
    ```bash
-   wisemem why --file <repository/path> --case <case>
+   wisemem-agent session-start --fail-open
    ```
 
-   This reads only the attempts in the store that touch that file, case or problem slug (`--problem <slug>`), grouped into `Kept by author`, `Dropped by author` and `Not measured`. Check dropped attempts before repeating an approach, and check kept attempts before deleting or altering existing guards. Use `wisemem view` for the entire log.
+   This auto-detects your active harness & model (Claude Code, Codex, Gemini CLI, Antigravity, etc.) and prints **nothing** unless you switched models over older kept workarounds or an unresolved regression trap exists. Before editing a flagged file, run `wisemem-agent pre-edit --file <repository/path> --fail-open` (silent unless risk or model drift touches that file). Use `wisemem why --file ... --case ...` only when intentionally investigating history.
 
 2. **Before running the test with the change, write down what you expect it to fix:**
 
@@ -27,13 +27,13 @@ This log is separate from your memory and works side by side with **Mem0**, **Ho
 
 3. **Run the test without the change (baseline) and with it. Keep both results files.**
 
-4. **Record the measurement and your decision.** One of `--kept` and `--dropped` is required:
+4. **Record the measurement and your decision** (use `wisemem-agent record` to auto-stamp your active harness & model so future model switches are detected automatically, or core `wisemem measure` for store-only recording). One of `--kept` and `--dropped` is required:
 
    ```bash
-   wisemem measure <attempt> --format junit --results <with-the-change.xml> --baseline <without-it.xml> --dropped --note "<why>"
+   wisemem-agent record <attempt> --format junit --results <with-the-change.xml> --baseline <without-it.xml> --dropped --note "<why>"
    ```
 
-   `--format eval-json` (the default) reads the `sim.eval_result.v2` document described in the README. The tool only reads results and never runs a test.
+   Supports `--format eval-json` (default), `junit`, `go-test`, and `node-test`. The tool only reads results and never runs a test.
 
 5. **Optional read-only checks and audits:**
    - Check an attempt (or compare an unmeasured attempt against fresh baseline/results files without writing to the store):
@@ -54,10 +54,10 @@ This log is separate from your memory and works side by side with **Mem0**, **Ho
      wisemem audit --reference <measured-attempt-id>
      ```
 
-   - Generate a human-review re-verification checklist with shell-quoted `predict` templates against an explicit measured reference attempt (optional companion CLI):
+   - Generate a human-review re-verification checklist with shell-quoted `predict` templates (auto-detects your active model when `--reference` is omitted):
 
      ```bash
-     wisemem-agent --store ./sim-log upgrade-plan --reference <measured-attempt-id>
+     wisemem-agent --store ./sim-log upgrade-plan
      ```
 
    - If you run Wise Memory via MCP, prefer `wisemem-mcp --store ./sim-log --read-only` for lookup/check/audit workflows.

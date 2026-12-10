@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wisemem"
-version = "0.6.0"
-description = "Wise Memory — Self-Improvement Memory: an experiment log for changes measured by a test — what was predicted, what was fixed, missed and regressed, and whether it was kept (after arXiv:2611.18856)"
+version = "0.7.0"
+description = "Wise Memory — Self-Improvement Memory: zero-dependency, harness-agnostic experiment & automatic model-switch memory layer for coding agents (after arXiv:2611.18856)"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.11"
 authors = [
   {name = "Artur Schaback"},
 ]
-keywords = ["experiment-log", "evals", "testing", "junit", "ai-agents", "harness-optimization", "wisemem"]
+keywords = ["experiment-log", "evals", "testing", "junit", "ai-agents", "harness-optimization", "wisemem", "wise-memory"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
@@ -22,6 +22,11 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
 ]
+
+[project.urls]
+Homepage = "https://github.com/skyzer/wise-memory-self-improvement-memory"
+Repository = "https://github.com/skyzer/wise-memory-self-improvement-memory"
+Issues = "https://github.com/skyzer/wise-memory-self-improvement-memory/issues"
 
 [project.scripts]
 wisemem = "wisemem.cli:main"

@@ -56,18 +56,58 @@ The core CLI (`wisemem`) writes **only** inside `--store` (with `wisemem scan` s
 
 | Entry point | Store access | Other filesystem access | Network |
 | --- | --- | --- | --- |
-| `wisemem` (core) | Read/write strictly inside `--store` | Reads only explicitly named `--results` / `--baseline` files (and `scan` reads git history/manifests in `--repo` read-only) | None |
-| `wisemem-agent pre-edit` | Read-only on `--store` | Reads stdin JSON only; ignores paths outside `--repo-root` | None |
+| `wisemem` (core) | Read/write strictly inside `--store` | Reads only explicitly named `--results` / `--baseline` files (and `scan` reads git history/manifests inside a standalone `--repo` read-only) | None |
+| `wisemem-agent pre-edit` / `session-start` | Read-only on `--store` (silent 0 bytes if absent or clean) | Reads stdin JSON and parses local harness config files in `$HOME` (<= 256 KiB, refuses symlinks; skipped with `--no-home-config`) solely to extract whitelisted non-secret model/effort keys without emitting secrets | None |
+| `wisemem-agent discover` | None | Read-only inspection of installed harnesses, local harness config files in `$HOME` (extracting only whitelisted model/effort/hook keys, never emitting secrets), and `AGENTS.md` presence | None |
 | `wisemem-agent hook-config` | None | Stdout only by default; writes ONLY to `--write <path>` when explicitly passed | None |
+| `wisemem-agent init` | None | Dry-run by default; with `--apply`, writes idempotent `AGENTS.md` block + native hook configs for discovered agents (`dir_fd` + `O_NOFOLLOW` + `flock`) | None |
+| `wisemem-agent record` | Writes measured attempt inside `--store` | Reads explicitly named `--results` / `--baseline` files and local harness config (skipped with `--no-home-config`); for `go-test` / `node-test`, writes temporary converted `eval-json` files in a private `TemporaryDirectory` cleaned up before returning | None |
 | `wisemem-agent sync` | Read + transactional `import_attempt` inside `--store` | None | HTTPS client to `--remote` (HTTP on loopback only unless `--allow-insecure-http`) |
-| `wisemem-agent upgrade-plan` | Read-only on `--store` | None | None |
+| `wisemem-agent upgrade-plan` | Read-only on `--store` | Parses local harness config in `$HOME` for active model when `--reference` is omitted (skipped with `--no-home-config`) | None |
 | `wisemem-mcp` | Read-only with `--read-only`; read/write otherwise | Path-based result reads **disabled by default**; optional `--allow-results-dir <dir>` confines reads with `dir_fd` + `O_NOFOLLOW` + `O_NONBLOCK` + 2 MiB cap | None (stdio JSON-RPC 2.0) |
 | `wisemem-convert` | None | Reads only `--input` (<= 16 MiB, regular file, no-follow traversal) and writes atomically only to `--output` via a private `0o700` same-filesystem staging directory (same-UID processes with write access to `--output`'s parent remain in the local user's trust boundary) | None |
 | `wisemem-server` | Read + transactional `import_attempt` inside `--store` | None | Local HTTP server (put behind TLS reverse proxy for non-loopback) |
 
 ---
 
-## Claude Code (`PreToolUse` Hook)
+## Universal Setup (`wisemem-agent discover` & `wisemem-agent init`)
+
+Auto-discover installed coding agents on your machine (**Claude Code**, **Codex**, **Gemini CLI**, **Antigravity / Gemini Neon**, **Cursor**, **OpenCode**, **Windsurf**, **Aider**) and inspect which model each is configured to run (read-only; parses local settings files <= 256 KiB refusing symlinks and extracts only whitelisted model/effort/hook keys, never emitting secrets):
+
+```bash
+wisemem-agent discover
+```
+
+Preview what Wise Memory will wire (dry-run by default; writes nothing):
+
+```bash
+wisemem-agent init --scope project   # repo AGENTS.md + project-local hooks for detected agents
+wisemem-agent init --scope both      # also global ~/.claude, ~/.codex, ~/.gemini hooks & instructions
+```
+
+Apply idempotently (safe to re-run whenever you install a new agent in the future):
+
+```bash
+wisemem-agent init --scope project --apply
+# or globally across all repos on your workstation:
+wisemem-agent init --scope both --apply
+```
+
+What gets wired automatically for each harness:
+- **Universal (`AGENTS.md`):** idempotent `<!-- wisemem:start --> ... <!-- wisemem:end -->` block read by Antigravity (Gemini Neon), Codex, Claude Code, Gemini CLI, Cursor, OpenCode, Windsurf, and other `AGENTS.md`-compatible tools (instruction-file-only tools depend on the agent honoring `AGENTS.md` / `GEMINI.md` and running `session-start` once when `./sim-log` exists).
+- **Claude Code (`.claude/settings.local.json` / `~/.claude/settings.json`):** native `SessionStart` (`session-start --output claude-hook-json --fail-open`) + `PreToolUse` on `Edit|Write|MultiEdit` (`pre-edit --output claude-hook-json --fail-open`).
+- **Codex (`.codex/hooks.json` / `~/.codex/hooks.json`):** native `SessionStart` (`session-start --output codex-hook-json --fail-open`, which emits the exact `Flagged files` index so Codex only runs `pre-edit` on flagged files) + optional read-only `wisemem-mcp` (`hook-config --target codex`).
+- **Gemini CLI (`.gemini/settings.json` / `~/.gemini/settings.json`):** native `BeforeAgent` (`session-start --output gemini-hook-json --fail-open`) + `BeforeTool` on `write_file|replace` (`pre-edit --output gemini-hook-json --fail-open`).
+
+All hooks default to **risk-only gating** (`--mode risk-only`): they output **0 bytes** (`{}` for Gemini) when `./sim-log` is absent or no dropped attempts, audit-flagged kept attempts (regressions, kept-without-fix, late predictions, uncommitted edits), or unverified cross-model drift apply.
+
+When recording a test-measured change, use `wisemem-agent record` so your active harness & model are stamped automatically with zero manual flags:
+
+```bash
+wisemem-agent record <attempt-id> --results after.xml --baseline before.xml --format junit --kept
+```
+
+## Claude Code (`PreToolUse` & `SessionStart` Hooks)
 
 Print the hook snippet to inspect it (modifies nothing):
 
