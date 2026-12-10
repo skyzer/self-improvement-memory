@@ -1287,11 +1287,11 @@ class EntrypointSmokeTest(unittest.TestCase):
     def test_all_modules_run_version_cleanly(self) -> None:
         env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
         for mod, expected in (
-            ("sim_memory.cli", "0.4.0"),
-            ("wisemem_agent.cli", "wisemem-agent 0.4.0"),
-            ("wisemem_agent.mcp", "wisemem-mcp 0.4.0"),
-            ("wisemem_cloud.server", "wisemem-server 0.4.0"),
-            ("wisemem_cloud.converters", "wisemem-convert 0.4.0"),
+            ("sim_memory.cli", sim.__version__),
+            ("wisemem_agent.cli", f"wisemem-agent {sim.__version__}"),
+            ("wisemem_agent.mcp", f"wisemem-mcp {sim.__version__}"),
+            ("wisemem_cloud.server", f"wisemem-server {sim.__version__}"),
+            ("wisemem_cloud.converters", f"wisemem-convert {sim.__version__}"),
         ):
             proc = subprocess.run([sys.executable, "-m", mod, "--version"], env=env, capture_output=True, text=True, check=False)
             self.assertEqual(proc.returncode, 0, f"{mod} failed: {proc.stderr}")

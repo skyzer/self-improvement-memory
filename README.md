@@ -20,6 +20,23 @@ Wise Memory is **not** a replacement for agent memory — it is the **missing ex
 
 See [`docs/EXPLAINER.md`](docs/EXPLAINER.md) for full scenarios and [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md) for side-by-side coexistence across all 10+ memory ecosystems, coding agents, and eval platforms.
 
+## Before vs. After Wise Memory (70 Live Agent Runs)
+
+Measured across **70 isolated `codex exec` runs** (`gpt-6.1-terra`, `effort=low`; runner & per-trial summary JSON in [`benchmarks/run_live_bench.py`](benchmarks/run_live_bench.py) and [`docs/BENCHMARK.md`](docs/BENCHMARK.md)). The briefing arm injects `wisemem_agent.hooks.pre_edit(...)` output (including curated prior `dropped_note` summaries describing the held-out constraint) into the initial prompt — a simulated briefing delivery, not a live `PreToolUse` hook timing test.
+
+**What hurt or didn't help:**
+
+- **Forcing a manual `wisemem why` shell command when all tests are already local** → **+23% total tokens**, **+80% shell calls**, **0pp pass-rate gain**
+- **Briefing on textbook CS fixtures (`html.escape`, `parse_qsl`) with a held-out suite** → **100% → 100% (0pp)**, **+7.5% total tokens** (baseline already passed 10/10)
+- **Git + `MEMORY.md` alone on proprietary held-out CI fixtures** → **40% pass CI**, **60% fail the tracked regression test**, **20% pass with ≤1 `unittest` command**
+
+**What worked:**
+
+- **Initial-prompt `pre-edit` briefing (curated failure notes) on proprietary held-out CI fixtures** → **40% → 100% pass (+60pp)**, **60% → 0% tracked regression-test failures**, **20% → 90% single-test-run passes**, **-20% total tokens**, **-33% shell calls**
+- **Same initial-prompt briefing when all tests are local** → **90% → 100% single-test-run passes (+10pp)**, **-23% shell calls**, **-11% output tokens**, **-10% wall time**
+
+Summarize your own store in this exact format with `wisemem tldr`. See [`docs/BENCHMARK.md`](docs/BENCHMARK.md) for full tables, metric definitions, and limitations.
+
 ## What it changes
 
 An example. A voice agent hangs up while the caller is still looking for their account number:
@@ -171,6 +188,29 @@ wisemem audit --reference <measured-attempt-id> [--evaluator <id>] [--output tex
   - `unmeasured`: unmeasured predictions reported separately with `evaluator: null` (not filtered out by `--evaluator` because unmeasured attempts have no evaluator).
   - `dropped_by_problem`: dropped attempt counts and IDs grouped by problem slug.
 
+### `tldr` — Laconic before/after `%` & metric delta summary (`sim.tldr.v1`)
+
+```bash
+wisemem tldr [--problem <slug>] [--file <path>] [--case <case>] [--evaluator <id>] [--output text|markdown|json]
+```
+
+```text
+tldr (3 measured attempt(s)):
+
+What hurt or didn't help:
+• "Double-check your work" -> 50% -> 50% (0pp), 0/1 fixed, +23% cost_usd (dropped)
+• "Aggressive timeout tweak" -> 50% -> 50% (0pp), 1 regressed (kept, regressed)
+
+What worked:
+- "Give goal, why, and exit criteria" -> 50% -> 100% (+50pp), 2/2 fixed, -15% cost_usd (kept)
+
+measured = baseline vs. results in this store; kept/dropped = stated by author.
+audit with: wisemem audit
+```
+
+- Splits measured attempts honestly into **What hurt or didn't help** (dropped attempts, kept attempts with regressions, or kept attempts with 0 predicted fixes) and **What worked** (kept attempts with `>= 1` predicted fix and `0` regressions).
+- Computes exact `before% -> after% (±pp)` pass-rate deltas whenever `before_counts` is recorded (all v0.5.0+ measurements; legacy pre-0.5.0 attempts without `before_counts` show `after% pass` conservatively without guessing) plus `%` deltas for any optional run `metrics` (`cost_usd`, `tokens`, `latency_ms`, etc.) present in both baseline and candidate `sim.eval_result.v2` files.
+
 ### GitHub Action (`action.yml`)
 
 A read-only composite GitHub Action runs `wisemem check` in Python isolated mode (`python3 -I -B`) strictly from `$GITHUB_ACTION_PATH/src` with environment-variable inputs and appends the escaped Markdown report to `$GITHUB_STEP_SUMMARY`. See [`docs/examples/wisemem-pr-check.yml`](docs/examples/wisemem-pr-check.yml).
@@ -186,6 +226,7 @@ Each read-only command emits one JSON object on stdout when `--output json` is s
 | `sim.why.v1` | `wisemem why` | `schema`, `query` (`problem`, `files`, `cases`), `total_attempts_in_store`, `matched_count`, `kept`, `dropped`, `unmeasured` |
 | `sim.check.v1` | `wisemem check` | `schema`, `attempt`, `evidence_state`, `recorded_in_store`, `summary`, `measured`, `decided`, `flags`, `gates` (`passed`, `checks`), `related_attempts` |
 | `sim.audit.v1` | `wisemem audit` | `schema`, `evaluator_filter`, `counts`, `reference`, `different_setting`, `flagged_kept`, `unmeasured`, `dropped_by_problem` |
+| `sim.tldr.v1` | `wisemem tldr` | `schema`, `query`, `counts`, `what_hurt_or_did_not_help`, `what_worked` |
 | `sim.pre_edit.v1` | `wisemem-agent pre-edit` | `schema`, `files`, `matched_count`, `context`, `why` |
 | `sim.sync.v1` | `wisemem-agent sync` | `schema`, `remote`, `direction`, `dry_run`, `note`, `pushed`, `pulled`, `upgraded_remote`, `upgraded_local`, `unchanged`, `conflicts`, `ok` |
 | `sim.upgrade_plan.v1` | `wisemem-agent upgrade-plan` | `schema`, `store`, `evaluator_filter`, `reference`, `counts`, `unique_files`, `unique_fixed_cases`, `different_setting_from_reference`, `command_templates`, `flagged_kept_for_human_review` |
@@ -298,8 +339,9 @@ For any other evaluator, write one document per run. A project with its own resu
 | `measured_at` | Optional. When the run finished, as `2026-01-31T12:00:00Z`. Without it the file's modification time is used. |
 | `source_sha256` | Optional. For a converted document: the hash of the evaluator's own results file. Without it the document itself is hashed. |
 | `detail` | Optional. Case name to a share such as `4/5` (digits, a slash, digits), shown after the status as `pass 4/5`. Any other text is refused. |
-| `comparison` | Optional, in the run with the change only: `{"rule": "<name>", "regressed": [...]}` when the evaluator has its own rule for what regressed. The view names the rule. A case that did not pass in the baseline and passes now cannot be listed as regressed. |
+| `comparison` | Optional, in the run with the change only: `{"rule": "<name>", "regressed": [...]}` when the evaluator has its own rule for what regressed. The view names the rule (`sim-default` is reserved for the log's built-in rule and cannot be supplied by an evaluator). A case that did not pass in the baseline and passes now cannot be listed as regressed. |
 | `stated_by_author` | Optional. Names of `revision`, `benchmark`, instrument or label entries that a person supplied and the evaluator did not record. In the baseline's document only `revision` has an effect: it marks the baseline revision as stated. |
+| `metrics` | Optional. Mapping of up to 20 plain-identifier run metrics (e.g. `{"cost_usd": 1.23, "tokens": 18500, "latency_ms": 420}`) to finite non-negative numbers. Common keys present in both baseline and candidate are recorded on the attempt and surfaced as `%` deltas in `wisemem view` and `wisemem tldr`. |
 
 Unknown keys are refused. Without `comparison`, the log's own rule for what regressed applies (`sim-default`): a pass that no longer passes, a fail that became a skip, or a skip that became a fail. What improved is never the evaluator's to say: a case improved when it did not pass in the baseline and passes now.
 
@@ -309,9 +351,9 @@ Unknown keys are refused. Without `comparison`, the log's own rule for what regr
 
 ## About earlier versions and the 0.1.0 benchmark
 
-Version 0.1.0 of this package was a broader memory system with directives, a migration from other memory formats, session hooks, an MCP server and a carry between models. Version 0.2.0 removed all of that to focus strictly on the experiment log; version 0.3.0 added read-only querying (`why`), CI policy checking (`check` + `action.yml`), explicit-reference audits (`audit`), and the `wisemem` CLI alias; version 0.4.0 keeps the core `sim_memory` package strictly bounded to `--store` while adding separate, strictly opt-in companion packages (`wisemem_agent` and `wisemem_cloud`) for pre-edit hooks, confined MCP access, eval converters, model-upgrade re-verification plans, and a self-hosted team sync server + read-only Web UI. None of the removed 0.1.0 memory-replacement or migration features were brought back. See [CHANGELOG.md](CHANGELOG.md).
+Version 0.1.0 of this package was a broader memory system with directives, a migration from other memory formats, session hooks, an MCP server and a carry between models. Version 0.2.0 removed all of that to focus strictly on the experiment log; version 0.3.0 added read-only querying (`why`), CI policy checking (`check` + `action.yml`), explicit-reference audits (`audit`), and the `wisemem` CLI alias; version 0.4.0 kept the core `sim_memory` package strictly bounded to `--store` while adding separate, strictly opt-in companion packages (`wisemem_agent` and `wisemem_cloud`) for pre-edit hooks, confined MCP access, eval converters, model-upgrade re-verification plans, and a self-hosted team sync server + read-only Web UI; version 0.5.0 adds optional run-level `metrics` (`cost_usd`, `tokens`, `latency_ms`), `before_counts`, the laconic `wisemem tldr` (`sim.tldr.v1`) view across CLI/MCP/server, and a reproducible 70-trial live benchmark (`benchmarks/run_live_bench.py`, `docs/BENCHMARK.md`) for the current architecture. None of the removed 0.1.0 memory-replacement or migration features were brought back. See [CHANGELOG.md](CHANGELOG.md).
 
-The 0.1.0 README carried a benchmark table comparing memory arms rendered into a model's prompt. That benchmark measured the removed parts (the `full`, `paper` and problem-only renders, the carry and the quarantine). It says nothing about 0.2.0, 0.3.0, or 0.4.0, so the numbers, the evaluation report and the benchmark scripts are no longer in the tree (they remain in git history at the 0.1.0 commit). This version has no benchmark of its own. The 0.1.0 README also claimed that the tool had replaced a multi-gigabyte memory database and several hundred memory files on a workstation; that replacement was undone and the claim is withdrawn.
+The 0.1.0 README carried an older benchmark table comparing removed memory-render arms (`full`, `paper`, carry, quarantine). That 0.1.0 benchmark says nothing about 0.2.0–0.5.0, so those numbers and scripts remain withdrawn (visible only at the 0.1.0 commit in git history). The 0.1.0 claim about replacing a multi-gigabyte memory database on a workstation also remains withdrawn. All current benchmark numbers in this README come exclusively from the open, reproducible 0.5.0 suite in [`docs/BENCHMARK.md`](docs/BENCHMARK.md).
 
 ## Development
 

@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from sim_memory import __version__
-from sim_memory.core import FAIL, PASS, SKIP, STATUSES, SimError, _open_dir_chain
+from sim_memory.core import FAIL, MAX_METRIC_VALUE, PASS, SKIP, STATUSES, SimError, _open_dir_chain
 from sim_memory.readers import EVAL_SCHEMA, _parse_eval_document_bytes
 
 MAX_INPUT_BYTES = 16 * 1024 * 1024
@@ -83,6 +83,24 @@ def _parse_kv_pairs(pairs: Sequence[str], *, flag: str) -> dict[str, str]:
         if key in out:
             raise SimError(f"duplicate key {key!r} in {flag}")
         out[key] = val
+    return out
+
+
+def _parse_metric_pairs(pairs: Sequence[str]) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for item in pairs:
+        if "=" not in item:
+            raise SimError(f"--metric expects key=number (got {item!r})")
+        key, raw_val = item.split("=", 1)
+        if key in out:
+            raise SimError(f"duplicate key {key!r} in --metric")
+        try:
+            num = float(raw_val)
+        except ValueError as exc:
+            raise SimError(f"--metric {key!r} value must be a finite non-negative number (got {raw_val!r})") from exc
+        if not math.isfinite(num) or num < 0 or num > MAX_METRIC_VALUE:
+            raise SimError(f"--metric {key!r} value must be a finite number in 0..{MAX_METRIC_VALUE:g} (got {raw_val!r})")
+        out[key] = num
     return out
 
 
@@ -309,6 +327,7 @@ def convert_file(
     uncommitted_edits: bool = False,
     instrument: Mapping[str, str] | None = None,
     labels: Mapping[str, str] | None = None,
+    metrics: Mapping[str, float] | None = None,
     rows_key: str | None = None,
     case_field: str = "case",
     status_field: str | None = None,
@@ -424,6 +443,8 @@ def convert_file(
         doc["measured_at"] = measured_at
     if detail:
         doc["detail"] = detail
+    if metrics:
+        doc["metrics"] = dict(metrics)
 
     rendered = (json.dumps(doc, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
 
@@ -523,6 +544,7 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("--uncommitted-edits", action="store_true", help="mark candidate tree as having uncommitted edits")
     root.add_argument("--instrument", action="append", default=[], metavar="KEY=VAL", help="instrument metadata entry (repeatable)")
     root.add_argument("--label", action="append", default=[], metavar="KEY=VAL", help="label metadata entry such as model=gpt-5 (repeatable)")
+    root.add_argument("--metric", action="append", default=[], metavar="KEY=NUM", help="run metric such as cost_usd=0.42 or tokens=18500 (repeatable)")
     root.add_argument("--rows-key", default=None, help="rows format: field path to array when input is a JSON object")
     root.add_argument("--case-field", default="case", help="rows/csv: field name holding exact case name (default: case)")
     root.add_argument("--status-field", default=None, help="rows/csv: field holding exact 'pass'|'fail'|'skip'")
@@ -539,6 +561,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         inst = _parse_kv_pairs(args.instrument, flag="--instrument")
         lbls = _parse_kv_pairs(args.label, flag="--label")
+        mets = _parse_metric_pairs(args.metric)
         summary = convert_file(
             fmt=args.format,
             input_path=args.input,
@@ -550,6 +573,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             uncommitted_edits=args.uncommitted_edits,
             instrument=inst,
             labels=lbls,
+            metrics=mets,
             rows_key=args.rows_key,
             case_field=args.case_field,
             status_field=args.status_field,

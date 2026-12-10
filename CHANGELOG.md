@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0
+
+Adds optional run-level metrics (`cost_usd`, `tokens`, `latency_ms`, etc.), baseline `before_counts`, the laconic before/after `%` summary command `wisemem tldr` (`sim.tldr.v1`), and an open, reproducible 70-trial live coding-agent benchmark (`benchmarks/run_live_bench.py`, `docs/BENCHMARK.md`). Existing pre-0.5.0 `sim.attempt.v1` stores stay readable; `sim.eval_result.v2` now reserves `comparison.rule: "sim-default"` for the log's built-in comparison rule.
+
+### Changed
+
+- **Reserved `comparison.rule: "sim-default"` in `sim.eval_result.v2`**: evaluator-supplied `comparison` blocks can no longer reuse the built-in rule name `"sim-default"` (existing pre-0.5.0 attempt files on disk without `before_counts` remain readable).
+
+### Added
+
+- **Optional run metrics in `sim.eval_result.v2` & `sim.attempt.v1`**: `metrics` accepts up to 20 finite non-negative numeric run metrics (e.g. `cost_usd`, `tokens`, `latency_ms`); common baseline/candidate metrics are stored on `measured.metrics` as `{"before": ..., "after": ...}` (no redundant derivable fields) and displayed with `%` deltas in `wisemem view` and `wisemem tldr`. `wisemem-convert` accepts repeatable `--metric KEY=NUM`.
+- **Optional `before_counts` on new measurements**: recorded in `measured.before_counts` and validated against full status-transition invariants (including built-in `sim-default` completeness and reserving `sim-default` against custom comparison rules); legacy v0.2–v0.4 attempts without `before_counts` stay valid and display `after% pass` conservatively.
+- **`tldr` (`sim.tldr.v1`) across CLI, MCP & Team Server**: `wisemem tldr` / `sim-mem tldr` (covered by `NothingOutsideTheStoreTest`), read-only `wisemem_tldr` MCP tool, and `GET /v1/tldr` on `wisemem-server` emit laconic before/after `%` and metric delta bullets split honestly into **What hurt or didn't help** and **What worked**.
+- **Reproducible 70-trial live coding-agent benchmark**: [`benchmarks/run_live_bench.py`](benchmarks/run_live_bench.py), per-trial summary JSON [`benchmarks/results/2026-12-10-live-70-trials.json`](benchmarks/results/2026-12-10-live-70-trials.json), and [`docs/BENCHMARK.md`](docs/BENCHMARK.md).
+
 ## 0.4.0
 
 Adds opt-in companion packages for coding-agent hooks, confined stdio MCP, additive bidirectional team sync, model-upgrade re-verification checklists, strict eval-export converters, and a self-hosted team server + read-only Web Timeline UI — all zero-dependency (Python 3.11+ stdlib only) while keeping core `sim_memory` (`wisemem` / `sim-mem`) untouched in store-only isolation.

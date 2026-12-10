@@ -8,6 +8,7 @@
     wisemem why [--file <path> ...] [--case <case> ...] [--problem <slug>] [--output text|markdown|json]
     wisemem check <attempt> [--results <with> --baseline <without> [--format eval-json|junit]] [--fail-on-...] [--output text|markdown|json]
     wisemem audit [--reference <attempt>] [--evaluator <id>] [--output text|markdown|json]
+    wisemem tldr [--file <path> ...] [--case <case> ...] [--problem <slug>] [--evaluator <id>] [--output text|markdown|json]
 
 This code writes only inside ``--store`` (default: ``sim-log`` in the current directory).  It creates that one
 directory and nothing above it, and reads only the store and the two results files named in ``measure`` or ``check``.
@@ -29,8 +30,11 @@ from .analysis import (
     format_audit_text,
     format_check_markdown,
     format_check_text,
+    format_tldr_markdown,
+    format_tldr_text,
     format_why_markdown,
     format_why_text,
+    tldr,
     why,
 )
 from .core import SimError, amend, load_attempts, measure, predict, unmeasured, view, withdraw
@@ -48,7 +52,7 @@ def _program_name(prog: str | None = None) -> str:
 
 def _emit(payload: dict, output: str, *, text_fn, md_fn) -> None:
     if output == "json":
-        sys.stdout.write(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+        sys.stdout.write(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n")
     elif output == "markdown":
         sys.stdout.write(md_fn(payload))
     else:
@@ -116,6 +120,13 @@ def parser(prog: str = "sim-mem") -> argparse.ArgumentParser:
     aud.add_argument("--reference", default=None, metavar="ATTEMPT", help="explicit measured attempt id to compare settings against")
     aud.add_argument("--evaluator", default=None, help="filter measured sections to one evaluator id")
     aud.add_argument("--output", choices=("text", "markdown", "json"), default="text")
+
+    brief = commands.add_parser("tldr", help="laconic before/after percentage & metric delta summary of measured attempts")
+    brief.add_argument("--file", action="append", default=[], help="filter to attempts touching this repository path")
+    brief.add_argument("--case", action="append", default=[], metavar="CASE", help="filter to attempts touching this case name")
+    brief.add_argument("--problem", default=None, help="filter to one problem slug")
+    brief.add_argument("--evaluator", default=None, help="filter measured attempts to one evaluator id")
+    brief.add_argument("--output", choices=("text", "markdown", "json"), default="text")
     return root
 
 
@@ -213,6 +224,9 @@ def main(argv: Sequence[str] | None = None, *, prog: str | None = None) -> int:
         elif args.command == "audit":
             report = audit(args.store, reference_id=args.reference, evaluator=args.evaluator)
             _emit(report, args.output, text_fn=format_audit_text, md_fn=format_audit_markdown)
+        elif args.command == "tldr":
+            report = tldr(args.store, files=args.file, cases=args.case, problem=args.problem, evaluator=args.evaluator)
+            _emit(report, args.output, text_fn=format_tldr_text, md_fn=format_tldr_markdown)
         else:  # pragma: no cover
             raise SimError(f"unknown command: {args.command}")
     except (SimError, OSError) as error:

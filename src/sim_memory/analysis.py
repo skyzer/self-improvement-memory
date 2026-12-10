@@ -8,22 +8,26 @@ and returns a closed, versioned JSON-serialisable dictionary:
 * ``sim.why.v1``   -- targeted lookup by file, case or problem (``why``)
 * ``sim.check.v1`` -- read-only attempt check and policy gates (``check_attempt``)
 * ``sim.audit.v1`` -- explicit-reference setting drift and store health (``audit``)
+* ``sim.tldr.v1``  -- laconic before/after percentage & metric delta summary (``tldr``)
 """
 
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from .core import (
+    DEFAULT_RULE,
     FAIL,
     NAME_RE,
     PASS,
     PROBLEM_RE,
     SKIP,
     SimError,
+    _move_base_status,
     case_name,
     identifier,
     load_attempts,
@@ -34,6 +38,7 @@ from .core import (
 WHY_SCHEMA = "sim.why.v1"
 CHECK_SCHEMA = "sim.check.v1"
 AUDIT_SCHEMA = "sim.audit.v1"
+TLDR_SCHEMA = "sim.tldr.v1"
 
 CHECK_GATES = ("kept_without_fix", "late_prediction", "missed", "regression", "unmeasured")
 MAX_MD_CASES = 50
@@ -1039,4 +1044,277 @@ def format_audit_markdown(report: Mapping[str, Any]) -> str:
     for row in report["dropped_by_problem"][:MAX_MD_CASES]:
         ids = ", ".join(_md_code(aid) for aid in row["attempt_ids"][:MAX_MD_CASES])
         lines.append(f"- {_md_code(row['problem'])}: {row['dropped_count']} dropped ({ids})")
+    return _bound_markdown("\n".join(lines) + "\n")
+
+
+# -- tldr: laconic before/after % & metric delta summary ----------------------
+
+
+def _fmt_pct(value: float) -> str:
+    rounded = round(value, 1)
+    if rounded == int(rounded):
+        return f"{int(rounded)}%"
+    return f"{rounded:.1f}%"
+
+
+def _fmt_pp(delta_pp: float) -> str:
+    rounded = round(delta_pp, 1)
+    if rounded == 0:
+        return "0pp"
+    if rounded == int(rounded):
+        return f"{int(rounded):+d}pp"
+    return f"{rounded:+.1f}pp"
+
+
+def _fmt_metric_delta(name: str, entry: Mapping[str, Any]) -> str:
+    pct = entry["delta_pct"]
+    if pct is not None:
+        rounded = round(pct, 1)
+        if rounded == 0:
+            return f"0% {name}"
+        if rounded == int(rounded):
+            return f"{int(rounded):+d}% {name}"
+        return f"{rounded:+.1f}% {name}"
+    return f"{entry['before']:g} -> {entry['after']:g} {name}"
+
+
+def _compute_pass_rate(measured: Mapping[str, Any]) -> dict[str, Any]:
+    counts = measured["counts"]
+    total = int(counts[PASS]) + int(counts[FAIL]) + int(counts[SKIP])
+    after_pass = int(counts[PASS])
+    after_pct = round((after_pass / total) * 100.0, 2) if total > 0 else 0.0
+    # Use before_counts only when explicitly recorded (conservative for legacy pre-0.5.0 files).
+    before_pass: int | None = int(measured["before_counts"][PASS]) if "before_counts" in measured else None
+    before_pct = round((before_pass / total) * 100.0, 2) if (before_pass is not None and total > 0) else None
+    delta_pp = round(after_pct - before_pct, 2) if before_pct is not None else None
+    return {
+        "total_cases": total,
+        "before_pass": before_pass,
+        "after_pass": after_pass,
+        "before_pct": before_pct,
+        "after_pct": after_pct,
+        "delta_pp": delta_pp,
+    }
+
+
+def _compute_metrics_delta(measured: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    raw = measured.get("metrics") or {}
+    out: dict[str, dict[str, Any]] = {}
+    for key, pair in sorted(raw.items()):
+        before = pair["before"]
+        after = pair["after"]
+        delta_raw = after - before
+        delta = round(delta_raw, 6) if math.isfinite(delta_raw) else None
+        delta_pct: float | None = None
+        if before > 0:
+            try:
+                pct_raw = ((after - before) / before) * 100.0
+                if math.isfinite(pct_raw):
+                    delta_pct = round(pct_raw, 2)
+            except OverflowError:
+                delta_pct = None
+        out[key] = {"before": before, "after": after, "delta": delta, "delta_pct": delta_pct}
+    return out
+
+
+def tldr(
+    store: Path,
+    *,
+    problem: str | None = None,
+    files: Sequence[str] = (),
+    cases: Sequence[str] = (),
+    evaluator: str | None = None,
+) -> dict[str, Any]:
+    """Read-only laconic before/after percentage summary across recorded attempts."""
+
+    if problem is not None and not PROBLEM_RE.fullmatch(problem):
+        raise SimError("--problem is a short slug such as flaky-retry-on-timeout (a-z, 0-9, hyphens)")
+    norm_files = sorted({repository_path(path) for path in files})
+    norm_cases = sorted({case_name(item, what="--case") for item in cases})
+    norm_eval = identifier(evaluator, what="--evaluator") if evaluator is not None else None
+
+    attempts = load_attempts(store)
+    has_selector = problem is not None or bool(norm_files) or bool(norm_cases)
+    file_set, case_set = set(norm_files), set(norm_cases)
+
+    matched: list[dict[str, Any]] = []
+    for attempt in attempts:
+        if has_selector:
+            ok_prob = problem is not None and attempt["problem"] == problem
+            ok_file = bool(set(attempt["files"]) & file_set)
+            ok_case = bool(_attempt_cases(attempt) & case_set)
+            if not (ok_prob or ok_file or ok_case):
+                continue
+        matched.append(attempt)
+
+    unmeasured_count = sum(1 for item in matched if item["measured"] is None)
+    measured_list = [item for item in matched if item["measured"] is not None]
+    if norm_eval is not None:
+        measured_list = [item for item in measured_list if item["measured"]["setting"]["evaluator"] == norm_eval]
+
+    what_worked: list[dict[str, Any]] = []
+    what_hurt_or_did_not_help: list[dict[str, Any]] = []
+
+    for attempt in measured_list:
+        meas = attempt["measured"]
+        dec = attempt["decided"]
+        pass_rate = _compute_pass_rate(meas)
+        metrics = _compute_metrics_delta(meas)
+        fixed_n = len(meas["fixed"])
+        pred_n = len(attempt["predicted"])
+        reg_n = len(meas["regressed"])
+        kept = bool(dec["kept"])
+
+        if kept and fixed_n > 0 and reg_n == 0:
+            status_tag = "kept"
+            bucket = what_worked
+        elif not kept:
+            status_tag = "dropped"
+            bucket = what_hurt_or_did_not_help
+        elif reg_n > 0 and fixed_n == 0:
+            status_tag = "kept, 0 fixed & regressed"
+            bucket = what_hurt_or_did_not_help
+        elif reg_n > 0:
+            status_tag = "kept, regressed"
+            bucket = what_hurt_or_did_not_help
+        else:
+            status_tag = "kept, 0 fixed"
+            bucket = what_hurt_or_did_not_help
+
+        bucket.append({
+            "id": attempt["id"],
+            "problem": attempt["problem"],
+            "what": attempt["what"],
+            "files": list(attempt["files"]),
+            "kept": kept,
+            "status_tag": status_tag,
+            "predicted_count": pred_n,
+            "fixed_count": fixed_n,
+            "missed_count": len(meas["missed"]),
+            "regressed_count": reg_n,
+            "pass_rate": pass_rate,
+            "metrics": metrics,
+            "prediction_written_after_results": bool(meas["prediction_written_after_results"]),
+            "note": dec["note"],
+        })
+
+    return {
+        "schema": TLDR_SCHEMA,
+        "query": {"problem": problem, "files": norm_files, "cases": norm_cases, "evaluator": norm_eval},
+        "counts": {
+            "total_in_store": len(attempts),
+            "measured_in_scope": len(measured_list),
+            "worked": len(what_worked),
+            "hurt_or_no_gain": len(what_hurt_or_did_not_help),
+            "unmeasured_in_scope": unmeasured_count,
+        },
+        "what_hurt_or_did_not_help": what_hurt_or_did_not_help,
+        "what_worked": what_worked,
+    }
+
+
+def _tldr_bullet_detail(item: Mapping[str, Any]) -> str:
+    pr = item["pass_rate"]
+    if pr["before_pct"] is not None:
+        rate_str = f"{_fmt_pct(pr['before_pct'])} -> {_fmt_pct(pr['after_pct'])} ({_fmt_pp(pr['delta_pp'])})"
+    else:
+        rate_str = f"{_fmt_pct(pr['after_pct'])} pass"
+    parts = [rate_str]
+    if item["regressed_count"] > 0:
+        parts.append(f"{item['regressed_count']} regressed")
+    elif item["fixed_count"] > 0:
+        parts.append(f"{item['fixed_count']}/{item['predicted_count']} fixed")
+    else:
+        parts.append(f"0/{item['predicted_count']} fixed")
+    for mkey, mval in item["metrics"].items():
+        parts.append(_fmt_metric_delta(mkey, mval))
+    if item["prediction_written_after_results"]:
+        parts.append("late prediction")
+    return ", ".join(parts)
+
+
+def format_tldr_text(report: Mapping[str, Any]) -> str:
+    counts = report["counts"]
+    lines = [
+        f"tldr ({counts['measured_in_scope']} measured attempt(s)"
+        + (f", {counts['unmeasured_in_scope']} unmeasured" if counts["unmeasured_in_scope"] else "")
+        + "):",
+    ]
+    if counts["measured_in_scope"] == 0:
+        lines.append("(no measured attempts in scope)")
+        return "\n".join(lines) + "\n"
+
+    if report["what_hurt_or_did_not_help"]:
+        lines += ["", "What hurt or didn't help:"]
+        for item in report["what_hurt_or_did_not_help"]:
+            lines.append(f"• \"{item['what']}\" -> {_tldr_bullet_detail(item)} ({item['status_tag']})")
+
+    if report["what_worked"]:
+        lines += ["", "What worked:"]
+        for item in report["what_worked"]:
+            lines.append(f"- \"{item['what']}\" -> {_tldr_bullet_detail(item)} ({item['status_tag']})")
+
+    lines += [
+        "",
+        "measured = baseline vs. results in this store; kept/dropped = stated by author.",
+        "audit with: wisemem audit",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _tldr_bullet_detail_md(item: Mapping[str, Any]) -> str:
+    pr = item["pass_rate"]
+    if pr["before_pct"] is not None:
+        rate_str = f"{_fmt_pct(pr['before_pct'])} → {_fmt_pct(pr['after_pct'])} ({_fmt_pp(pr['delta_pp'])})"
+    else:
+        rate_str = f"{_fmt_pct(pr['after_pct'])} pass"
+    parts = [rate_str]
+    if item["regressed_count"] > 0:
+        parts.append(f"{item['regressed_count']} regressed")
+    elif item["fixed_count"] > 0:
+        parts.append(f"{item['fixed_count']}/{item['predicted_count']} fixed")
+    else:
+        parts.append(f"0/{item['predicted_count']} fixed")
+    for mkey, mval in item["metrics"].items():
+        pct = mval["delta_pct"]
+        if pct is not None:
+            rounded = round(pct, 1)
+            pct_s = "0%" if rounded == 0 else (f"{int(rounded):+d}%" if rounded == int(rounded) else f"{rounded:+.1f}%")
+            parts.append(f"{pct_s} {_md_code(mkey)}")
+        else:
+            parts.append(f"{mval['before']:g} → {mval['after']:g} {_md_code(mkey)}")
+    if item["prediction_written_after_results"]:
+        parts.append("late prediction")
+    return ", ".join(parts)
+
+
+def format_tldr_markdown(report: Mapping[str, Any]) -> str:
+    counts = report["counts"]
+    lines = [
+        f"## Wise Memory — TL;DR ({counts['measured_in_scope']} measured"
+        + (f", {counts['unmeasured_in_scope']} unmeasured" if counts["unmeasured_in_scope"] else "")
+        + ")",
+    ]
+    if counts["measured_in_scope"] == 0:
+        lines += ["", "_No measured attempts in scope._"]
+        return _bound_markdown("\n".join(lines) + "\n")
+
+    if report["what_hurt_or_did_not_help"]:
+        lines += ["", "### What hurt or didn't help", ""]
+        for item in report["what_hurt_or_did_not_help"][:MAX_MD_CASES]:
+            lines.append(
+                f"- **{_md_escape(item['what'])}** → {_tldr_bullet_detail_md(item)} _({_md_escape(item['status_tag'])})_"
+            )
+
+    if report["what_worked"]:
+        lines += ["", "### What worked", ""]
+        for item in report["what_worked"][:MAX_MD_CASES]:
+            lines.append(
+                f"- **{_md_escape(item['what'])}** → {_tldr_bullet_detail_md(item)} _({_md_escape(item['status_tag'])})_"
+            )
+
+    lines += [
+        "",
+        "_Measured from baseline vs. results in this store; kept/dropped stated by author. Audit with `wisemem audit`._",
+    ]
     return _bound_markdown("\n".join(lines) + "\n")

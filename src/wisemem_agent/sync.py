@@ -25,6 +25,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Mapping
 
+from sim_memory import __version__
 from sim_memory.core import (
     ConflictError,
     MAX_ATTEMPT_BYTES,
@@ -109,7 +110,7 @@ def _http_json(
     body: Mapping[str, Any] | None = None,
     extra_headers: Mapping[str, str] | None = None,
 ) -> tuple[int, dict[str, Any]]:
-    headers = {"Accept": "application/json", "User-Agent": "wisemem-sync/0.4.0"}
+    headers = {"Accept": "application/json", "User-Agent": f"wisemem-sync/{__version__}"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     data: bytes | None = None

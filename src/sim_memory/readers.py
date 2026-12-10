@@ -17,18 +17,33 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import xml.etree.ElementTree as ElementTree
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping
 
-from .core import DEFAULT_RULE, PASS, SKIP, STATUSES, TIME_FORMAT, SimError, case_name, default_regressed, identifier, short_text, utc
+from .core import (
+    DEFAULT_RULE,
+    MAX_METRICS,
+    MAX_METRIC_VALUE,
+    PASS,
+    SKIP,
+    STATUSES,
+    TIME_FORMAT,
+    SimError,
+    case_name,
+    default_regressed,
+    identifier,
+    short_text,
+    utc,
+)
 
 EVAL_SCHEMA = "sim.eval_result.v2"
 EVAL_REQUIRED = {"schema", "evaluator_id", "benchmark_id", "cases"}
 EVAL_OPTIONAL = {"instrument", "labels", "candidate_ref", "uncommitted_edits", "measured_at", "source_sha256",
-                 "detail", "comparison", "stated_by_author"}
+                 "detail", "comparison", "stated_by_author", "metrics"}
 JUNIT = "junit"
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _SHARE = re.compile(r"\d{1,9}/\d{1,9}")
@@ -66,6 +81,24 @@ def _labels(value: Any, *, what: str) -> dict[str, str]:
     return dict(sorted(value.items()))
 
 
+def _metrics(value: Any, *, where: str) -> dict[str, float]:
+    if not isinstance(value, dict) or len(value) > MAX_METRICS:
+        raise SimError(f"{where}: metrics must be an object of at most {MAX_METRICS} finite non-negative numbers")
+    out: dict[str, float] = {}
+    for key, num in value.items():
+        identifier(key, what=f"a key of metrics in {where}")
+        if type(num) not in (int, float):
+            raise SimError(f"{where}: metrics.{key} must be a finite non-negative number (not bool/string)")
+        try:
+            fval = float(num)
+        except OverflowError as exc:
+            raise SimError(f"{where}: metrics.{key} exceeds maximum supported magnitude ({MAX_METRIC_VALUE:g})") from exc
+        if not math.isfinite(fval) or fval < 0 or fval > MAX_METRIC_VALUE:
+            raise SimError(f"{where}: metrics.{key} must be a finite number in 0..{MAX_METRIC_VALUE:g}")
+        out[key] = fval if isinstance(num, float) else num
+    return dict(sorted(out.items()))
+
+
 def _parse_eval_document_bytes(raw: bytes, *, name: str, file_mtime: float | None) -> dict[str, Any]:
     try:
         document = json.loads(raw.decode("utf-8"))
@@ -94,6 +127,7 @@ def _parse_eval_document_bytes(raw: bytes, *, name: str, file_mtime: float | Non
     if type(document.get("uncommitted_edits", False)) is not bool:
         raise SimError(f"{name}: uncommitted_edits must be true or false")
     instrument, labels = _labels(document.get("instrument", {}), what="instrument"), _labels(document.get("labels", {}), what="labels")
+    metrics = _metrics(document.get("metrics", {}), where=name) if "metrics" in document else {}
     known = {"revision", "benchmark", *instrument, *labels}
     if len(known) != 2 + len(instrument) + len(labels):
         raise SimError(f"{name}: instrument and labels must use different keys, and neither revision nor benchmark")
@@ -115,6 +149,7 @@ def _parse_eval_document_bytes(raw: bytes, *, name: str, file_mtime: float | Non
         "uncommitted_edits": document.get("uncommitted_edits", False),
         "cases": cases,
         "detail": dict(detail),
+        "metrics": metrics,
         "comparison": document.get("comparison"),
         "stated_by_author": set(stated),
         "sha256": source or hashlib.sha256(raw).hexdigest(),
@@ -138,7 +173,10 @@ def _supplied(comparison: Any, before: Mapping[str, str], after: Mapping[str, st
     wrong = sorted(name for name in regressed if before[name] != PASS and after[name] == PASS)
     if wrong:
         raise SimError(f"{where}: comparison calls {', '.join(wrong[:5])} regressed, but it did not pass in the baseline and passes now")
-    return identifier(comparison["rule"], what="comparison.rule"), sorted(set(regressed))
+    rule = identifier(comparison["rule"], what="comparison.rule")
+    if rule == DEFAULT_RULE:
+        raise SimError(f"{where}: comparison.rule {DEFAULT_RULE!r} is reserved for the log's built-in comparison rule")
+    return rule, sorted(set(regressed))
 
 
 def read_eval_json(results: Path, baseline: Path) -> dict[str, Any]:
@@ -155,7 +193,11 @@ def read_eval_json(results: Path, baseline: Path) -> dict[str, Any]:
         rule, regressed = DEFAULT_RULE, default_regressed(before["cases"], after["cases"])
     else:
         rule, regressed = _supplied(after["comparison"], before["cases"], after["cases"], where=results.name)
-    return {
+    common_metrics = {
+        key: {"before": before["metrics"][key], "after": after["metrics"][key]}
+        for key in sorted(set(before["metrics"]) & set(after["metrics"]))
+    }
+    reading: dict[str, Any] = {
         "before": before["cases"], "after": after["cases"],
         "detail": {"before": before["detail"], "after": after["detail"]},
         "regressed": regressed,
@@ -171,6 +213,9 @@ def read_eval_json(results: Path, baseline: Path) -> dict[str, Any]:
             "stated_by_author": sorted(after["stated_by_author"] | ({"baseline_revision"} if "revision" in before["stated_by_author"] else set())),
         },
     }
+    if common_metrics:
+        reading["metrics"] = common_metrics
+    return reading
 
 
 def _junit_cases(path: Path) -> tuple[dict[str, str], bytes]:

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "self-improvement-memory"
-version = "0.4.0"
+version = "0.5.0"
 description = "Wise Memory: an experiment log for changes measured by a test — what was predicted, what was fixed, missed and regressed, and whether it was kept (after arXiv:2611.18856)"
 readme = "README.md"
 license = {text = "MIT"}

@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence, TextIO
 
 from sim_memory import __version__
-from sim_memory.analysis import audit, check_attempt, why
+from sim_memory.analysis import audit, check_attempt, tldr, why
 from sim_memory.core import SimError, _open_dir_chain, amend, load_attempts, measure, predict, unmeasured, view, withdraw
 from sim_memory.readers import read_eval_json, read_junit
 
@@ -41,7 +41,7 @@ MAX_INLINE_DOC_BYTES = 256 * 1024
 MAX_CONFINED_FILE_BYTES = 2 * 1024 * 1024
 _READ_FLAGS = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
 
-_READ_TOOLS = ("wisemem_why", "wisemem_view", "wisemem_check", "wisemem_audit")
+_READ_TOOLS = ("wisemem_why", "wisemem_view", "wisemem_check", "wisemem_audit", "wisemem_tldr")
 _WRITE_TOOLS = ("wisemem_predict", "wisemem_amend", "wisemem_withdraw", "wisemem_measure")
 
 
@@ -273,6 +273,20 @@ def _tool_definitions(*, read_only: bool, allow_results_dir: bool) -> list[dict[
                 },
             },
         },
+        {
+            "name": "wisemem_tldr",
+            "description": "Laconic read-only before/after percentage and metric delta summary of measured attempts.",
+            "inputSchema": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "files": {"type": "array", "items": {"type": "string"}},
+                    "cases": {"type": "array", "items": {"type": "string"}},
+                    "problem": {"type": "string"},
+                    "evaluator": {"type": "string"},
+                },
+            },
+        },
     ]
     if not read_only:
         tools.extend([
@@ -427,6 +441,14 @@ class MCPServer:
             return audit(
                 self.store,
                 reference_id=_require_str(args, "reference_id", required=False),
+                evaluator=_require_str(args, "evaluator", required=False),
+            )
+        if name == "wisemem_tldr":
+            return tldr(
+                self.store,
+                files=_require_str_list(args, "files") or (),
+                cases=_require_str_list(args, "cases") or (),
+                problem=_require_str(args, "problem", required=False),
                 evaluator=_require_str(args, "evaluator", required=False),
             )
         if name == "wisemem_predict":

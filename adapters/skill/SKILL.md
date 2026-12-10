@@ -42,6 +42,12 @@ This log is separate from your memory and works side by side with **Mem0**, **Ho
      wisemem check <attempt> --fail-on-regression --fail-on-missed
      ```
 
+   - Print a laconic before/after `%` summary of what hurt vs. what worked across the store:
+
+     ```bash
+     wisemem tldr
+     ```
+
    - Audit kept attempts against an explicit measured reference attempt (e.g. after a model or benchmark upgrade), plus flagged kept attempts, unmeasured predictions and dropped counts:
 
      ```bash

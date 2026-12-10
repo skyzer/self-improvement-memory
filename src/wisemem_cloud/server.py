@@ -50,7 +50,7 @@ except ImportError:  # pragma: no cover
     fcntl = None  # type: ignore[assignment]
 
 from sim_memory import __version__
-from sim_memory.analysis import audit, check_attempt, format_why_markdown, why
+from sim_memory.analysis import audit, check_attempt, format_why_markdown, tldr, why
 from sim_memory.core import ConflictError, ID_RE, MAX_ATTEMPT_BYTES, SimError, attempt_sha256, import_attempt, load_attempts
 
 _LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
@@ -528,6 +528,15 @@ class _Handler(BaseHTTPRequestHandler):
                 ref = qs["reference"][0] if "reference" in qs else None
                 ev = qs["evaluator"][0] if "evaluator" in qs else None
                 report = audit(store, reference_id=ref, evaluator=ev)
+                self._send_json(HTTPStatus.OK, report)
+                return
+
+            if path == "/v1/tldr":
+                files = qs.get("file", [])
+                cases = qs.get("case", [])
+                problem = qs["problem"][0] if "problem" in qs else None
+                ev = qs["evaluator"][0] if "evaluator" in qs else None
+                report = tldr(store, files=files, cases=cases, problem=problem, evaluator=ev)
                 self._send_json(HTTPStatus.OK, report)
                 return
 

@@ -36,6 +36,7 @@ except ImportError:  # pragma: no cover - non-POSIX fallback
     fcntl = None  # type: ignore[assignment]
 import hashlib
 import json
+import math
 import os
 import re
 import stat
@@ -48,13 +49,29 @@ from typing import Any, Iterator, Mapping, Sequence
 
 SCHEMA = "sim.attempt.v1"
 PASS, FAIL, SKIP = STATUSES = ("pass", "fail", "skip")
+MAX_METRICS = 20
+MAX_METRIC_VALUE = 1e15
+
+
+class _Opt:
+    """Marks an optional key inside a ``_fits`` schema dictionary."""
+
+    __slots__ = ("shape",)
+
+    def __init__(self, shape: Any) -> None:
+        self.shape = shape
+
+
 _MOVE = {"id": str, "was": str, "now": str}
+_METRIC_PAIR = {"before": (int, float), "after": (int, float)}
 #: The exact keys and value types of an attempt file.  A tuple is a choice, ``[x]`` a list of x, ``{str: x}`` any keys.
 _ATTEMPT = {
     "schema": str, "id": str, "problem": str, "what": str, "files": [str], "predicted": [str], "predicted_at": str,
     "measured": (None, {
         "at": str, "results_sha256": str, "baseline_sha256": str, "results_time": str, "results_time_from": str,
         "prediction_written_after_results": bool, "counts": {PASS: int, FAIL: int, SKIP: int},
+        "before_counts": _Opt({PASS: int, FAIL: int, SKIP: int}),
+        "metrics": _Opt({str: _METRIC_PAIR}),
         "fixed": [_MOVE], "missed": [_MOVE], "regressed": [_MOVE], "also_improved": [_MOVE], "already_passing": [str],
         "setting": {"evaluator": str, "benchmark": str, "instrument": {str: str}, "labels": {str: str}, "revision": str,
                     "baseline_revision": str, "uncommitted_edits": [str], "comparison_rule": str, "stated_by_author": [str]},
@@ -285,7 +302,17 @@ def _fits(value: Any, shape: Any) -> bool:
     if isinstance(shape, dict) and str in shape:
         return isinstance(value, dict) and all(_fits(item, shape[str]) for item in value.values())
     if isinstance(shape, dict):
-        return isinstance(value, dict) and set(value) == set(shape) and all(_fits(value[key], part) for key, part in shape.items())
+        if not isinstance(value, dict):
+            return False
+        required = {key for key, part in shape.items() if not isinstance(part, _Opt)}
+        allowed = set(shape)
+        val_keys = set(value)
+        if not (required <= val_keys <= allowed):
+            return False
+        return all(
+            _fits(value[key], shape[key].shape if isinstance(shape[key], _Opt) else shape[key])
+            for key in val_keys
+        )
     return type(value) is shape
 
 
@@ -420,6 +447,65 @@ def _valid_attempt_semantics(attempt: Mapping[str, Any], *, stem: str) -> bool:
             needed = sum(1 for value in known_now.values() if value == status)
             if measured["counts"][status] < needed:
                 return False
+        if "before_counts" in measured:
+            before_counts = measured["before_counts"]
+            if any(value < 0 for value in before_counts.values()):
+                return False
+            if sum(before_counts.values()) != sum(measured["counts"].values()):
+                return False
+            known_transitions: dict[str, tuple[str, str]] = {cid: (PASS, PASS) for cid in ap_set}
+            for row in (*measured["fixed"], *measured["also_improved"], *measured["missed"], *measured["regressed"]):
+                was_b = _move_base_status(row["was"])
+                now_b = _move_base_status(row["now"])
+                if was_b in STATUSES and now_b in STATUSES:
+                    cid = row["id"]
+                    if cid in known_transitions and known_transitions[cid] != (was_b, now_b):
+                        return False
+                    known_transitions[cid] = (was_b, now_b)
+            rem_before: dict[str, int] = {}
+            rem_after: dict[str, int] = {}
+            for status in STATUSES:
+                kb = sum(1 for wb, _ in known_transitions.values() if wb == status)
+                ka = sum(1 for _, nb in known_transitions.values() if nb == status)
+                rem_before[status] = before_counts[status] - kb
+                rem_after[status] = measured["counts"][status] - ka
+                if rem_before[status] < 0 or rem_after[status] < 0:
+                    return False
+            # Unlisted cases cannot have improved (all improvements appear in fixed or also_improved).
+            if rem_after[PASS] > rem_before[PASS]:
+                return False
+            # On v0.5.0+ records (carrying before_counts), comparison.rule == 'sim-default' is reserved for the
+            # built-in rule; enforce exact default_regressed membership on known and unlisted transitions while
+            # keeping legacy pre-0.5.0 records without before_counts readable.
+            if measured["setting"]["comparison_rule"] == DEFAULT_RULE:
+                for row in measured["regressed"]:
+                    if _move_base_status(row["was"]) not in STATUSES or _move_base_status(row["now"]) not in STATUSES:
+                        return False
+                for cid, (was_b, now_b) in known_transitions.items():
+                    is_def_reg = (was_b == PASS and now_b != PASS) or (was_b, now_b) in ((FAIL, SKIP), (SKIP, FAIL))
+                    if is_def_reg != (cid in reg_set):
+                        return False
+                if any(rem_before[status] != rem_after[status] for status in STATUSES):
+                    return False
+        if "metrics" in measured:
+            metrics = measured["metrics"]
+            if not metrics or len(metrics) > MAX_METRICS:
+                return False
+            for mkey, pair in metrics.items():
+                if not NAME_RE.fullmatch(mkey):
+                    return False
+                try:
+                    bval = float(pair["before"])
+                    aval = float(pair["after"])
+                except OverflowError:
+                    return False
+                if not (
+                    math.isfinite(bval)
+                    and 0.0 <= bval <= MAX_METRIC_VALUE
+                    and math.isfinite(aval)
+                    and 0.0 <= aval <= MAX_METRIC_VALUE
+                ):
+                    return False
         setting = measured["setting"]
         if not (NAME_RE.fullmatch(setting["evaluator"]) and NAME_RE.fullmatch(setting["comparison_rule"])):
             return False
@@ -710,14 +796,18 @@ def score(predicted: Sequence[str], reading: Mapping[str, Any]) -> dict[str, Any
         return {"id": name, **{key: " ".join(filter(None, (statuses.get(name, "not asked"), shares[side].get(name, ""))))
                                for key, side, statuses in (("was", "before", before), ("now", "after", after))}}
 
-    return {
+    out: dict[str, Any] = {
         "counts": {status: sum(1 for value in after.values() if value == status) for status in STATUSES},
+        "before_counts": {status: sum(1 for value in before.values() if value == status) for status in STATUSES},
         "fixed": [moved(name) for name in predicted if name in improved],
         "already_passing": [name for name in predicted if after.get(name) == PASS and name not in improved],
         "missed": [moved(name) for name in predicted if after.get(name) != PASS],
         "regressed": [moved(name) for name in reading["regressed"]],
         "also_improved": [moved(name) for name in sorted(improved - set(predicted))],
     }
+    if reading.get("metrics"):
+        out["metrics"] = {k: {"before": v["before"], "after": v["after"]} for k, v in sorted(reading["metrics"].items())}
+    return out
 
 
 def measure(store: Path, attempt_id: str, *, reading: Mapping[str, Any], kept: bool, note: str = "") -> dict[str, Any]:
@@ -746,6 +836,7 @@ def measure(store: Path, attempt_id: str, *, reading: Mapping[str, Any], kept: b
             **score(attempt["predicted"], reading),
         }
         attempt["decided"] = decided
+        validate_attempt(attempt)
         _write_in_fd(store_fd, store, attempt)
     return attempt
 
@@ -815,6 +906,24 @@ def view(store: Path, *, problem: str = "") -> str:
             for label in ("fixed", "missed", "already_passing", "regressed", "also_improved"):
                 if result[label]:
                     lines.append(f"      {label.replace('_', ' ')}: {_moves(result[label])}")
+            if result.get("metrics"):
+                metric_parts = []
+                for mkey, pair in sorted(result["metrics"].items()):
+                    bval, aval = pair["before"], pair["after"]
+                    pct = None
+                    if bval > 0:
+                        try:
+                            raw_pct = ((aval - bval) / bval) * 100.0
+                            if math.isfinite(raw_pct):
+                                pct = raw_pct
+                        except OverflowError:
+                            pct = None
+                    if pct is not None:
+                        pct_txt = f"{pct:+.1f}%".replace(".0%", "%")
+                        metric_parts.append(f"{mkey} {bval:g} -> {aval:g} ({pct_txt})")
+                    else:
+                        metric_parts.append(f"{mkey} {bval:g} -> {aval:g}")
+                lines.append("      metrics: " + ", ".join(metric_parts))
             doubts = [text for text, applies in (("nothing predicted was fixed", not result["fixed"]),
                                                  (f"{len(result['regressed'])} regressed", result["regressed"])) if applies]
             decided = attempt["decided"]

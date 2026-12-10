@@ -4,6 +4,7 @@ from .analysis import (
     AUDIT_SCHEMA,
     CHECK_GATES,
     CHECK_SCHEMA,
+    TLDR_SCHEMA,
     WHY_SCHEMA,
     audit,
     check_attempt,
@@ -11,8 +12,11 @@ from .analysis import (
     format_audit_text,
     format_check_markdown,
     format_check_text,
+    format_tldr_markdown,
+    format_tldr_text,
     format_why_markdown,
     format_why_text,
+    tldr,
     why,
 )
 from .core import (
@@ -31,7 +35,7 @@ from .core import (
 )
 from .readers import EVAL_SCHEMA, read_eval_json, read_junit
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 __all__ = [
     "AUDIT_SCHEMA",
     "CHECK_GATES",
@@ -40,6 +44,7 @@ __all__ = [
     "EVAL_SCHEMA",
     "MAX_ATTEMPT_BYTES",
     "SimError",
+    "TLDR_SCHEMA",
     "WHY_SCHEMA",
     "amend",
     "attempt_sha256",
@@ -49,6 +54,8 @@ __all__ = [
     "format_audit_text",
     "format_check_markdown",
     "format_check_text",
+    "format_tldr_markdown",
+    "format_tldr_text",
     "format_why_markdown",
     "format_why_text",
     "import_attempt",
@@ -57,6 +64,7 @@ __all__ = [
     "predict",
     "read_eval_json",
     "read_junit",
+    "tldr",
     "validate_attempt",
     "view",
     "why",
