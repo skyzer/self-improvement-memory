@@ -2,17 +2,23 @@
 
 **An experiment log for changes that are measured by a test.** Before you run the test, you write down which cases your change should fix. After the run, the log computes what was fixed, missed and regressed against a baseline run, and records whether you kept or dropped the change. A dropped attempt stays in the log, so the next person (or agent) can query what was already tried on the same file, case or problem before starting over.
 
-The shape follows the memory of attempted edits in [arXiv:2611.18856](https://arxiv.org/abs/2611.18856). It is one small Python package (`self-improvement-memory`) with no dependencies, exposing both `wisemem` and `sim-mem`.
+The shape follows the memory of attempted edits in [arXiv:2611.18856](https://arxiv.org/abs/2611.18856). It is one zero-dependency Python 3.11+ package (`self-improvement-memory`) exposing the core CLI (`wisemem` / `sim-mem`) plus opt-in companion tools for coding-agent hooks, MCP, eval conversion, model-upgrade planning, and self-hosted team sync.
 
-## Memory vs. Evals vs. Wise Memory
+## Works Alongside Mem0, Honcho, and Any Other Memory Solution
+
+Wise Memory is **not** a replacement for agent memory — it is the **missing experiment-and-decision layer** that sits cleanly beside whatever memory stack you already use:
+
+- **Coexists beside [Mem0](https://mem0.ai), [Honcho](https://honcho.dev), Zep, Letta, `claude-mem`, `MEMORY.md`, `AGENTS.md`, or custom memory stores** when given its own `--store` directory (default `./sim-log`; do not point `--store` at another tool's data directory).
+- Core `wisemem` / `sim-mem` writes only inside `--store` and reads only `--store` plus the result files you explicitly pass — it does not open or modify another memory system's database or instruction files.
+- Keeps your memory layer focused on *what happened* (user facts, preferences, peer models, session context), while Wise Memory answers *what changes were tried, what actually fixed or regressed vs. predicted, and why they were kept or dropped*.
 
 | Layer | Examples | Question it answers |
 | --- | --- | --- |
-| **Memory** | `Mem0`, `Zep`, `claude-mem`, `MEMORY.md` | *What happened?* (facts, preferences, session notes) |
-| **Evals & Tests** | `pytest`, `Jest`, `Agnost AI`, `Braintrust`, `LangSmith` | *Did it pass right now?* (point-in-time pass/fail scoreboard) |
+| **Memory** | `Mem0`, `Honcho`, `Zep`, `Letta`, `claude-mem`, `MEMORY.md`, `AGENTS.md`, any memory DB | *What happened?* (user facts, peer models, preferences, session notes) |
+| **Evals & Tests** | `pytest`, `Jest`, `Agnost AI`, `Braintrust`, `Langfuse`, `LangSmith` | *Did it pass right now?* (point-in-time pass/fail scoreboard) |
 | **Wise Memory** | `wisemem` / `sim-mem` | *What was tried, did it fix what we predicted, what regressed, and why was it kept or dropped?* |
 
-See [`docs/EXPLAINER.md`](docs/EXPLAINER.md) for full scenarios and architecture recommendations.
+See [`docs/EXPLAINER.md`](docs/EXPLAINER.md) for full scenarios and [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md) for side-by-side patterns with Mem0, Honcho, coding agents, and eval platforms.
 
 ## What it changes
 
@@ -47,14 +53,13 @@ It does not fit a change with no repeatable test, or a single number such as lat
 
 ## It sits beside your memory and replaces none of it
 
-This is a log of experiments. It is **not** an agent memory and it does not stand in for one.
+This is a log of experiments. It is **not** an agent memory and it does not stand in for **Mem0**, **Honcho**, **Zep**, **Letta**, `claude-mem`, `MEMORY.md`, or any other memory solution.
 
-- The core CLI writes only inside its store directory (`./sim-log` or `--store`). It creates that one directory and nothing above it, and refuses symlinked store directories or symlinked entries inside the store.
-- It reads only the store and the two results files you name in `measure` or `check`.
-- It installs no hook, registers no server and migrates nothing.
-- The optional GitHub Action (`action.yml`) is separate from the core CLI and appends Markdown output to `$GITHUB_STEP_SUMMARY` when enabled.
+- **Core CLI (`wisemem` / `sim-mem`):** writes **only** inside its store directory (`./sim-log` or `--store`), creates that one directory and nothing above it, refuses symlinked store directories or symlinked entries inside the store, makes zero network calls, and reads only the store and the two results files you name in `measure` or `check`.
+- **No automatic hooks, servers, or migrations:** installing the package installs no hook, starts no server, and touches no existing memory or settings files.
+- **Opt-in companion tools (`v0.4.0`):** `wisemem-agent`, `wisemem-mcp`, `wisemem-convert`, `wisemem-server`, and the read-only GitHub Action (`action.yml`) are strictly opt-in and only perform the explicit actions you invoke (see the authority matrix in [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md)).
 
-A test in this repository runs every CLI subcommand (success and refusal) with a fixture home directory full of memory and settings files (`MEMORY.md`, `CLAUDE.md`, `AGENTS.md`, agent settings, MCP configuration) and checks that every file under that home is byte-identical afterwards and that nothing was added outside the store. [Known limits](#known-limits) says what that test cannot show.
+A test in this repository (`NothingOutsideTheStoreTest`) runs every core CLI subcommand (success and refusal) with a fixture home directory full of memory and settings files (`MEMORY.md`, `CLAUDE.md`, `AGENTS.md`, agent settings, MCP configuration) and checks that every file under that home is byte-identical afterwards and that nothing was added outside the store. [Known limits](#known-limits) says what that test cannot show.
 
 ## Quickstart
 
@@ -178,9 +183,62 @@ Each read-only command emits one JSON object on stdout when `--output json` is s
 
 | Schema | Command | Top-level keys |
 | --- | --- | --- |
-| `sim.why.v1` | `why` | `schema`, `query` (`problem`, `files`, `cases`), `total_attempts_in_store`, `matched_count`, `kept`, `dropped`, `unmeasured` |
-| `sim.check.v1` | `check` | `schema`, `attempt`, `evidence_state`, `recorded_in_store`, `summary`, `measured`, `decided`, `flags`, `gates` (`passed`, `checks`), `related_attempts` |
-| `sim.audit.v1` | `audit` | `schema`, `evaluator_filter`, `counts`, `reference`, `different_setting`, `flagged_kept`, `unmeasured`, `dropped_by_problem` |
+| `sim.why.v1` | `wisemem why` | `schema`, `query` (`problem`, `files`, `cases`), `total_attempts_in_store`, `matched_count`, `kept`, `dropped`, `unmeasured` |
+| `sim.check.v1` | `wisemem check` | `schema`, `attempt`, `evidence_state`, `recorded_in_store`, `summary`, `measured`, `decided`, `flags`, `gates` (`passed`, `checks`), `related_attempts` |
+| `sim.audit.v1` | `wisemem audit` | `schema`, `evaluator_filter`, `counts`, `reference`, `different_setting`, `flagged_kept`, `unmeasured`, `dropped_by_problem` |
+| `sim.pre_edit.v1` | `wisemem-agent pre-edit` | `schema`, `files`, `matched_count`, `context`, `why` |
+| `sim.sync.v1` | `wisemem-agent sync` | `schema`, `remote`, `direction`, `dry_run`, `note`, `pushed`, `pulled`, `upgraded_remote`, `upgraded_local`, `unchanged`, `conflicts`, `ok` |
+| `sim.upgrade_plan.v1` | `wisemem-agent upgrade-plan` | `schema`, `store`, `evaluator_filter`, `reference`, `counts`, `unique_files`, `unique_fixed_cases`, `different_setting_from_reference`, `command_templates`, `flagged_kept_for_human_review` |
+
+## Opt-In Companion Tools (`v0.4.0`, zero external dependencies)
+
+All companion tools reuse the core `sim_memory` contracts and stdlib only. None run unless you explicitly invoke or configure them.
+
+### Coding-Agent Hooks & Model-Upgrade Workbench (`wisemem-agent`)
+
+```bash
+# 1. Print (do not write) an opt-in Claude Code PreToolUse hook or Codex read-only MCP config
+wisemem-agent --store ./sim-log hook-config --target claude-code
+wisemem-agent --store ./sim-log hook-config --target codex
+
+# 2. Read-only pre-edit context lookup (quiet empty output when no recorded attempts match)
+wisemem-agent --store ./sim-log pre-edit --file src/client/retry.py
+
+# 3. Model-upgrade re-verification checklist against an explicit measured reference attempt
+wisemem-agent --store ./sim-log upgrade-plan --reference <measured-attempt-id> --output markdown
+
+# 4. Additive bidirectional sync with a wisemem-server remote
+WISEMEM_TOKEN="$WISEMEM_WRITE_TOKEN" wisemem-agent --store ./sim-log sync --remote https://wisemem.internal.example
+```
+
+### Stdio MCP Server (`wisemem-mcp`)
+
+```bash
+# Recommended read-only mode for coding agents (enforced at dispatch)
+wisemem-mcp --store ./sim-log --read-only
+```
+
+Path-based result/baseline file reads are **disabled by default**; callers can pass bounded inline `results_doc`/`baseline_doc` objects (`results_doc` requires explicit UTC `measured_at`), or operators can explicitly opt into confined path reads with `--allow-results-dir <dir>`.
+
+### Eval Output Converters (`wisemem-convert`)
+
+Convert exported `case-map` JSON, `rows` JSON/JSONL, or `csv` files (from Agnost AI, Braintrust, Langfuse, LangSmith, or custom harnesses) into strict, validated `sim.eval_result.v2` documents with raw `source_sha256`:
+
+```bash
+wisemem-convert rows --input export.jsonl --output candidate.eval.json \
+  --evaluator-id replay --benchmark-id voice-pack-v1 \
+  --case-field case_id --passed-field passed --measured-at 2026-04-12T10:30:00Z
+```
+
+### Self-Hosted Team Server & Read-Only Web Timeline UI (`wisemem-server`)
+
+```bash
+export WISEMEM_WRITE_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(36))')"
+export WISEMEM_READ_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(36))')"
+wisemem-server --store ./sim-log --host 127.0.0.1 --port 8765
+```
+
+Exposes paginated `GET /v1/attempts`, conditional `ETag`/`If-Match`/`If-None-Match` `PUT /v1/attempts/<id>`, read-only `GET /v1/why`, `GET /v1/check/<id>`, `GET /v1/audit`, `POST /v1/pr-files-why`, HMAC-SHA256 `POST /v1/webhook/github`, `/healthz`, and an XSS-escaped read-only HTML timeline at `GET /`. Includes a non-root [`Dockerfile`](Dockerfile) and full deployment guide in [`docs/SELF_HOSTING.md`](docs/SELF_HOSTING.md). See [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md) for all integration recipes.
 
 ## What you can rely on
 
@@ -247,13 +305,13 @@ Unknown keys are refused. Without `comparison`, the log's own rule for what regr
 
 ### For agents
 
-[`adapters/skill/SKILL.md`](adapters/skill/SKILL.md) is an optional skill that gives an agent the `why` / `predict` / `measure` / `check` / `audit` workflow. It does not change how the agent uses its memory.
+[`adapters/skill/SKILL.md`](adapters/skill/SKILL.md) is an optional skill that gives an agent the `why` / `predict` / `measure` / `check` / `audit` workflow. For automated pre-edit lookup or MCP tool access, see [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md). None of these touch or replace your existing memory (Mem0, Honcho, Zep, Letta, `claude-mem`, `MEMORY.md`, etc.).
 
 ## About earlier versions and the 0.1.0 benchmark
 
-Version 0.1.0 of this package was a broader memory system with directives, a migration from other memory formats, session hooks, an MCP server and a carry between models. Version 0.2.0 removed all of that to focus on the experiment log; version 0.3.0 adds read-only querying (`why`), CI policy checking (`check` + `action.yml`), explicit-reference audits (`audit`) and the `wisemem` CLI alias while keeping `sim-mem` and the `sim.attempt.v1` / `sim.eval_result.v2` contracts intact. See [CHANGELOG.md](CHANGELOG.md).
+Version 0.1.0 of this package was a broader memory system with directives, a migration from other memory formats, session hooks, an MCP server and a carry between models. Version 0.2.0 removed all of that to focus strictly on the experiment log; version 0.3.0 added read-only querying (`why`), CI policy checking (`check` + `action.yml`), explicit-reference audits (`audit`), and the `wisemem` CLI alias; version 0.4.0 keeps the core `sim_memory` package strictly bounded to `--store` while adding separate, strictly opt-in companion packages (`wisemem_agent` and `wisemem_cloud`) for pre-edit hooks, confined MCP access, eval converters, model-upgrade re-verification plans, and a self-hosted team sync server + read-only Web UI. None of the removed 0.1.0 memory-replacement or migration features were brought back. See [CHANGELOG.md](CHANGELOG.md).
 
-The 0.1.0 README carried a benchmark table comparing memory arms rendered into a model's prompt. That benchmark measured the removed parts (the `full`, `paper` and problem-only renders, the carry and the quarantine). It says nothing about 0.2.0 or 0.3.0, so the numbers, the evaluation report and the benchmark scripts are no longer in the tree (they remain in git history at the 0.1.0 commit). This version has no benchmark of its own. The 0.1.0 README also claimed that the tool had replaced a multi-gigabyte memory database and several hundred memory files on a workstation; that replacement was undone and the claim is withdrawn.
+The 0.1.0 README carried a benchmark table comparing memory arms rendered into a model's prompt. That benchmark measured the removed parts (the `full`, `paper` and problem-only renders, the carry and the quarantine). It says nothing about 0.2.0, 0.3.0, or 0.4.0, so the numbers, the evaluation report and the benchmark scripts are no longer in the tree (they remain in git history at the 0.1.0 commit). This version has no benchmark of its own. The 0.1.0 README also claimed that the tool had replaced a multi-gigabyte memory database and several hundred memory files on a workstation; that replacement was undone and the claim is withdrawn.
 
 ## Development
 

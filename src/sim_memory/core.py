@@ -34,6 +34,7 @@ try:
     import fcntl
 except ImportError:  # pragma: no cover - non-POSIX fallback
     fcntl = None  # type: ignore[assignment]
+import hashlib
 import json
 import os
 import re
@@ -61,6 +62,8 @@ _ATTEMPT = {
     "decided": (None, {"kept": bool, "at": str, "note": str}),
 }
 DEFAULT_RULE = "sim-default"
+MAX_ATTEMPT_BYTES = 2 * 1024 * 1024
+_MOVE_STATUS_RE = re.compile(r"^(?:(pass|fail|skip)(?: \d{1,9}/\d{1,9})?|(not asked))$")
 
 ID_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:/@#\[\]()=,+-]{0,299}$")
@@ -74,6 +77,10 @@ _FILE_CREATE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOL
 
 class SimError(ValueError):
     """The log refuses this; the message says why."""
+
+
+class ConflictError(SimError):
+    """A conditional import or sync update conflicted with the attempt already in the store."""
 
 
 def short_text(value: Any, *, what: str, limit: int = 600) -> str:
@@ -230,7 +237,9 @@ def _locked_store_fd(store: Path, *, create: bool = False) -> Iterator[int | Non
 def _write_in_fd(store_fd: int, store: Path, attempt: Mapping[str, Any]) -> None:
     final_name = f"{attempt['id']}.json"
     tmp_name = f".{final_name}.{uuid.uuid4().hex[:8]}.tmp"
-    payload = (json.dumps(attempt, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+    payload = (json.dumps(attempt, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
+    if len(payload) > MAX_ATTEMPT_BYTES:
+        raise SimError(f"attempt {attempt['id']} exceeds maximum attempt size ({MAX_ATTEMPT_BYTES} bytes)")
     created_tmp = False
     try:
         try:
@@ -302,6 +311,13 @@ def _is_valid_repo_path(value: str) -> bool:
         return False
 
 
+def _move_base_status(status_text: str) -> str | None:
+    match = _MOVE_STATUS_RE.fullmatch(status_text)
+    if not match:
+        return None
+    return match.group(1) or match.group(2)
+
+
 def _valid_attempt_semantics(attempt: Mapping[str, Any], *, stem: str) -> bool:
     if attempt["schema"] != SCHEMA or attempt["id"] != stem:
         return False
@@ -311,9 +327,13 @@ def _valid_attempt_semantics(attempt: Mapping[str, Any], *, stem: str) -> bool:
         return False
     if not _is_single_line_printable(attempt["what"], min_len=1, max_len=600):
         return False
-    if not all(_is_valid_repo_path(path) for path in attempt["files"]):
+    if not all(_is_valid_repo_path(path) for path in attempt["files"]) or len(set(attempt["files"])) != len(attempt["files"]):
         return False
-    if not attempt["predicted"] or not all(_is_valid_case(item) for item in attempt["predicted"]):
+    if (
+        not attempt["predicted"]
+        or not all(_is_valid_case(item) for item in attempt["predicted"])
+        or len(set(attempt["predicted"])) != len(attempt["predicted"])
+    ):
         return False
     if not _is_utc_timestamp(attempt["predicted_at"]):
         return False
@@ -323,9 +343,11 @@ def _valid_attempt_semantics(attempt: Mapping[str, Any], *, stem: str) -> bool:
             return False
         if measured["results_time_from"] not in ("file", "document"):
             return False
+        if measured["prediction_written_after_results"] != (measured["results_time"] < attempt["predicted_at"]):
+            return False
         if not (SHA256_RE.fullmatch(measured["results_sha256"]) and SHA256_RE.fullmatch(measured["baseline_sha256"])):
             return False
-        if any(value < 0 for value in measured["counts"].values()):
+        if any(value < 0 for value in measured["counts"].values()) or sum(measured["counts"].values()) < 1:
             return False
         if not all(_is_valid_case(name) for name in measured["already_passing"]):
             return False
@@ -337,6 +359,67 @@ def _valid_attempt_semantics(attempt: Mapping[str, Any], *, stem: str) -> bool:
                     and _is_single_line_printable(row["now"], min_len=1, max_len=200)
                 ):
                     return False
+        pred_set = set(attempt["predicted"])
+        fixed_ids = [row["id"] for row in measured["fixed"]]
+        ap_ids = list(measured["already_passing"])
+        missed_ids = [row["id"] for row in measured["missed"]]
+        reg_ids = [row["id"] for row in measured["regressed"]]
+        also_ids = [row["id"] for row in measured["also_improved"]]
+        if (
+            len(set(fixed_ids)) != len(fixed_ids)
+            or len(set(ap_ids)) != len(ap_ids)
+            or len(set(missed_ids)) != len(missed_ids)
+            or len(set(reg_ids)) != len(reg_ids)
+            or len(set(also_ids)) != len(also_ids)
+        ):
+            return False
+        fixed_set, ap_set, missed_set, reg_set, also_set = (
+            set(fixed_ids),
+            set(ap_ids),
+            set(missed_ids),
+            set(reg_ids),
+            set(also_ids),
+        )
+        if (fixed_set & ap_set) or (fixed_set & missed_set) or (ap_set & missed_set):
+            return False
+        if (fixed_set | ap_set | missed_set) != pred_set:
+            return False
+        if also_set & pred_set:
+            return False
+        if reg_set & (fixed_set | also_set):
+            return False
+        missed_map = {row["id"]: row for row in measured["missed"]}
+        reg_map = {row["id"]: row for row in measured["regressed"]}
+
+        known_now: dict[str, str] = {cid: PASS for cid in (fixed_set | ap_set | also_set)}
+        for row in (*measured["fixed"], *measured["also_improved"]):
+            was_b, now_b = _move_base_status(row["was"]), _move_base_status(row["now"])
+            if was_b is None or now_b != PASS or was_b == PASS:
+                return False
+        for row in measured["missed"]:
+            was_b, now_b = _move_base_status(row["was"]), _move_base_status(row["now"])
+            if was_b is None or now_b is None or now_b == PASS:
+                return False
+            if now_b in STATUSES:
+                known_now[row["id"]] = now_b
+        for cid, row in reg_map.items():
+            was_b, now_b = _move_base_status(row["was"]), _move_base_status(row["now"])
+            if was_b is None or now_b is None:
+                return False
+            if was_b != PASS and now_b == PASS:
+                return False  # An improved transition cannot be labeled regressed.
+            if cid in ap_set and not (was_b == PASS and now_b == PASS):
+                return False
+            if cid in missed_map and (row["was"], row["now"]) != (missed_map[cid]["was"], missed_map[cid]["now"]):
+                return False
+            if now_b in STATUSES:
+                if cid in known_now and known_now[cid] != now_b:
+                    return False
+                known_now[cid] = now_b
+        for status in STATUSES:
+            needed = sum(1 for value in known_now.values() if value == status)
+            if measured["counts"][status] < needed:
+                return False
         setting = measured["setting"]
         if not (NAME_RE.fullmatch(setting["evaluator"]) and NAME_RE.fullmatch(setting["comparison_rule"])):
             return False
@@ -347,9 +430,15 @@ def _valid_attempt_semantics(attempt: Mapping[str, Any], *, stem: str) -> bool:
             for key, val in setting[ns].items():
                 if not NAME_RE.fullmatch(key) or not _is_single_line_printable(val, min_len=0, max_len=200):
                     return False
-        if any(side not in ("results", "baseline") for side in setting["uncommitted_edits"]):
+        if (
+            any(side not in ("results", "baseline") for side in setting["uncommitted_edits"])
+            or len(set(setting["uncommitted_edits"])) != len(setting["uncommitted_edits"])
+        ):
             return False
-        if any(not NAME_RE.fullmatch(key) for key in setting["stated_by_author"]):
+        if (
+            any(not NAME_RE.fullmatch(key) for key in setting["stated_by_author"])
+            or len(set(setting["stated_by_author"])) != len(setting["stated_by_author"])
+        ):
             return False
         decided = attempt["decided"]
         if not _is_utc_timestamp(decided["at"]):
@@ -381,6 +470,8 @@ def _load_attempts_from_fd(store_fd: int, store: Path) -> list[dict[str, Any]]:
                         attempt = None
                     else:
                         with os.fdopen(file_fd, "rb") as handle:
+                            # Keep reading existing legacy v0.3.0 store files of any size for backward compatibility;
+                            # MAX_ATTEMPT_BYTES is enforced on all new writes and imports.
                             attempt = json.loads(handle.read().decode("utf-8"))
                 except (OSError, ValueError):
                     attempt = None
@@ -411,6 +502,103 @@ def _find_unmeasured(attempts: Sequence[dict[str, Any]], store: Path, attempt_id
     if found[0]["measured"] is not None:
         raise SimError(f"{attempt_id} is already measured and cannot be {verb}; a second run of a change is a new attempt")
     return found[0]
+
+
+def attempt_sha256(attempt: Mapping[str, Any]) -> str:
+    """Canonical SHA-256 hex digest of an attempt record for conditional sync/import."""
+
+    canonical = json.dumps(attempt, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def _prediction_identity(attempt: Mapping[str, Any]) -> tuple[Any, ...]:
+    """Every immutable field that defines the exact prediction being measured."""
+
+    return (
+        attempt["schema"],
+        attempt["id"],
+        attempt["problem"],
+        attempt["what"],
+        tuple(attempt["files"]),
+        tuple(attempt["predicted"]),
+        attempt["predicted_at"],
+    )
+
+
+def validate_attempt(attempt: Mapping[str, Any]) -> dict[str, Any]:
+    """Validate an attempt mapping against the full ``sim.attempt.v1`` schema, semantics and size bound."""
+
+    if not isinstance(attempt, Mapping):
+        raise SimError("attempt must be a JSON object")
+    try:
+        serialized = json.dumps(attempt, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n"
+        raw_bytes = serialized.encode("utf-8")
+        candidate = json.loads(serialized)
+    except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        raise SimError(f"attempt is not valid JSON data: {exc}") from exc
+    if len(raw_bytes) > MAX_ATTEMPT_BYTES:
+        raise SimError(f"attempt exceeds maximum attempt size ({MAX_ATTEMPT_BYTES} bytes)")
+    stem = candidate.get("id") if isinstance(candidate, dict) and isinstance(candidate.get("id"), str) else ""
+    if not ID_RE.fullmatch(stem) or not _fits(candidate, _ATTEMPT) or not _valid_attempt_semantics(candidate, stem=stem):
+        raise SimError(f"attempt {stem!r} is not a valid {SCHEMA} record")
+    return candidate
+
+
+def import_attempt(
+    store: Path,
+    attempt: Mapping[str, Any],
+    *,
+    expected_sha256: str | None = None,
+    allow_create: bool = True,
+    max_attempts: int | None = None,
+) -> dict[str, Any]:
+    """Transactionally validate and import an author-supplied attempt record under the store lock.
+
+    Returns ``{"status": "created"|"unchanged"|"upgraded", "id": ..., "etag": ...}``.
+    Upgrades an unmeasured attempt to measured ONLY when every prediction field
+    (including ``predicted_at``) matches identically.  Raises ``ConflictError``
+    on stale ``expected_sha256``, divergent unmeasured edits, or attempts to
+    overwrite an already-measured record.
+    """
+
+    candidate = validate_attempt(attempt)
+    stem = candidate["id"]
+
+    new_etag = attempt_sha256(candidate)
+    with _locked_store_fd(store, create=True) as store_fd:
+        assert store_fd is not None
+        attempts = _load_attempts_from_fd(store_fd, store)
+        existing = next((item for item in attempts if item["id"] == stem), None)
+        cur_etag = attempt_sha256(existing) if existing is not None else ""
+
+        if expected_sha256 is not None and expected_sha256 != cur_etag:
+            raise ConflictError(
+                f"precondition failed for {stem}: expected etag {expected_sha256 or '(absent)'}, found {cur_etag or '(absent)'}"
+            )
+
+        if existing is None:
+            if not allow_create:
+                raise ConflictError(f"attempt {stem} does not exist in {store}")
+            if max_attempts is not None and len(attempts) >= max_attempts:
+                raise SimError(f"store quota exceeded: {len(attempts)} >= max {max_attempts} attempts")
+            _write_in_fd(store_fd, store, candidate)
+            return {"status": "created", "id": stem, "etag": new_etag}
+
+        if cur_etag == new_etag:
+            return {"status": "unchanged", "id": stem, "etag": cur_etag}
+
+        if (
+            existing["measured"] is None
+            and candidate["measured"] is not None
+            and _prediction_identity(existing) == _prediction_identity(candidate)
+        ):
+            _write_in_fd(store_fd, store, candidate)
+            return {"status": "upgraded", "id": stem, "etag": new_etag}
+
+        raise ConflictError(
+            f"conflict for {stem}: existing record ({'measured' if existing['measured'] else 'unmeasured'}, {cur_etag[:12]}) "
+            f"cannot be replaced by incoming record ({'measured' if candidate['measured'] else 'unmeasured'}, {new_etag[:12]})"
+        )
 
 
 def unmeasured(store: Path, attempt_id: str, *, verb: str = "measured again") -> dict[str, Any]:

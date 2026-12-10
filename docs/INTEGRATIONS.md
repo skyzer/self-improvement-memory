@@ -1,0 +1,210 @@
+# Integrations & Coexistence — Wise Memory (`wisemem`)
+
+## Works Side by Side with Mem0, Honcho, and Any Other Memory Solution
+
+Wise Memory is an **experiment log** for test-measured changes, not a conversational or user-fact memory layer. It stores its JSON attempt records in a single directory (`./sim-log` or `--store`), reads nothing from your memory provider, writes nothing into your memory provider, and does not replace any memory system you already run.
+
+| System | Primary job | How it coexists with Wise Memory |
+| --- | --- | --- |
+| **Mem0** | Stores user facts, preferences, and session memory across conversations | Keep Mem0 for user/agent recall; use Wise Memory (`./sim-log`) to track prompt/code changes, predictions, case-level diffs, and kept/dropped decisions. Neither touches the other's storage. |
+| **Honcho** | Models users, peers, sessions, and dialectical reasoning about user state | Keep Honcho for user modeling and peer context; use Wise Memory to log harness/prompt/code experiments tested against recorded conversations or eval suites. Neither touches the other's storage. |
+| **Zep / Letta / claude-mem** | Temporal knowledge graphs, self-editing agent state, coding session history | Run alongside Wise Memory with zero schema overlap. Before editing a file or retrying a fix, query `wisemem why` directly instead of searching conversation logs. |
+| **`MEMORY.md` / `AGENTS.md` / `CLAUDE.md`** | Human-curated repo rules, architecture notes, and coding instructions | When kept in its own `--store` directory (default `./sim-log`), core `wisemem` / `sim-mem` opens only `--store` and explicitly named result files. `NothingOutsideTheStoreTest` verifies every fixture file under `$HOME` remains byte-identical and no files are added outside `--store` (a filesystem diff test checks mutations, not reads). |
+| **Any custom memory DB / vector store** | RAG notes, SQLite/Postgres memory, Obsidian vaults | When given its own `--store` directory (do not point `--store` at another tool's data directory), Wise Memory coexists alongside any memory layer because its core writes stay strictly inside `--store`. |
+
+### Concrete Side-by-Side Patterns
+
+#### Alongside Mem0 (Python agent stack)
+
+```python
+from pathlib import Path
+from mem0 import Memory
+from sim_memory import why
+
+# 1. Mem0 handles runtime user/session memory as usual.
+memory = Memory()
+user_context = memory.search("billing escalation preferences", user_id="user_42")
+
+# 2. When a developer or coding agent improves the prompt or code handling that flow,
+#    Wise Memory answers what was already tried on those files/cases without touching Mem0.
+prior = why(Path("sim-log"), files=["prompts/billing.md"])
+```
+
+#### Alongside Honcho (Peer & session memory)
+
+- Use **Honcho** at runtime to understand user/peer state, tone preferences, and session history.
+- Use **Wise Memory** during engineering and evaluation cycles: when you edit a system prompt, tool schema, or retrieval pipeline based on failed sessions, log `wisemem predict` before running the replay suite and `wisemem measure` after.
+- Honcho's workspace/sessions and Wise Memory's `./sim-log` never write to each other's stores.
+
+#### Alongside Coding-Agent Memory (`MEMORY.md`, `CLAUDE.md`, `claude-mem`)
+
+- Keep your existing coding-agent memory and instructions untouched.
+- Optionally add `adapters/skill/SKILL.md`, a `PreToolUse` hook (`wisemem-agent`), or the read-only MCP server (`wisemem-mcp --read-only`) so the agent checks `./sim-log` before editing a file or repeating an abandoned attempt.
+
+---
+
+## Opt-In Companion Authority Matrix
+
+The core CLI (`wisemem` / `sim-mem`) writes **only** inside `--store` and makes no network calls. The v0.4.0 companion entry points are strictly opt-in and each has explicit boundaries:
+
+| Entry point | Store access | Other filesystem access | Network |
+| --- | --- | --- | --- |
+| `wisemem` / `sim-mem` (core) | Read/write strictly inside `--store` | Reads only explicitly named `--results` / `--baseline` files | None |
+| `wisemem-agent pre-edit` | Read-only on `--store` | Reads stdin JSON only; ignores paths outside `--repo-root` | None |
+| `wisemem-agent hook-config` | None | Stdout only by default; writes ONLY to `--write <path>` when explicitly passed | None |
+| `wisemem-agent sync` | Read + transactional `import_attempt` inside `--store` | None | HTTPS client to `--remote` (HTTP on loopback only unless `--allow-insecure-http`) |
+| `wisemem-agent upgrade-plan` | Read-only on `--store` | None | None |
+| `wisemem-mcp` | Read-only with `--read-only`; read/write otherwise | Path-based result reads **disabled by default**; optional `--allow-results-dir <dir>` confines reads with `dir_fd` + `O_NOFOLLOW` + `O_NONBLOCK` + 2 MiB cap | None (stdio JSON-RPC 2.0) |
+| `wisemem-convert` | None | Reads only `--input` (<= 16 MiB, regular file, no-follow traversal) and writes atomically only to `--output` via a private `0o700` same-filesystem staging directory (same-UID processes with write access to `--output`'s parent remain in the local user's trust boundary) | None |
+| `wisemem-server` | Read + transactional `import_attempt` inside `--store` | None | Local HTTP server (put behind TLS reverse proxy for non-loopback) |
+
+---
+
+## Claude Code (`PreToolUse` Hook)
+
+Print the hook snippet to inspect it (modifies nothing):
+
+```bash
+wisemem-agent --store ./sim-log hook-config --target claude-code
+```
+
+Optionally merge it into a project-scoped Claude settings file (explicit `--write` required; refuses symlink targets/ancestors, preserves the opened file's permissions, and performs best-effort concurrent-edit detection — external editors that do not share the directory `flock` can still race with replacement):
+
+```bash
+wisemem-agent --store ./sim-log hook-config --target claude-code --write .claude/settings.json
+```
+
+When Claude Code invokes `Edit`, `Write`, or `MultiEdit`:
+- `wisemem-agent pre-edit` reads the hook payload on stdin, resolves paths strictly inside `--repo-root` (silently ignoring paths outside the repo such as `~/.claude/CLAUDE.md`), and runs `why()` against `--store`.
+- If nothing in `--store` matches those files, it emits **empty stdout** (`exit 0`) so it adds zero prompt noise.
+- If attempts match, it emits a `PreToolUse` `additionalContext` block prefixed with an untrusted-data framing header. `--fail-open` ensures store errors are logged to stderr and never block editing.
+
+---
+
+## Codex, Cursor, Claude Desktop & Any MCP Client (`wisemem-mcp`)
+
+Print a read-only MCP config snippet for Codex:
+
+```bash
+wisemem-agent --store ./sim-log hook-config --target codex
+```
+
+Run directly over stdio:
+
+```bash
+# Recommended default for agents: strictly read-only
+wisemem-mcp --store ./sim-log --read-only
+
+# Full read/write with inline results_doc/baseline_doc only (no host filesystem reads)
+wisemem-mcp --store ./sim-log
+
+# Opt-in confined directory for path-based JUnit/eval-json reads
+wisemem-mcp --store ./sim-log --allow-results-dir ./eval-reports
+```
+
+- Speaks newline-delimited JSON-RPC 2.0 (`2025-03-26` and `2024-11-05`) and requires `initialize` before `tools/list` or `tools/call`.
+- `--read-only` removes write tools from `tools/list` **and** refuses them at dispatch.
+- Path-based `results_path`/`baseline_path` arguments are **disabled by default** (even in `--read-only` mode). Use inline `results_doc`/`baseline_doc` (<= 256 KiB each; `results_doc` **must** include an explicit UTC `measured_at` timestamp so timing is never fabricated from materialization time) or pass `--allow-results-dir <dir>` explicitly.
+
+---
+
+## Converting Eval Exports (`wisemem-convert`)
+
+Because eval platforms evolve export schemas across plans and versions, `wisemem-convert` does not hardcode undocumented vendor JSON layouts. Instead it ships three strict, validated formats (`case-map`, `rows` JSON/JSONL, and `csv`) with explicit field mapping flags.
+
+Every conversion:
+- Refuses duplicate JSON keys, duplicate case names, duplicate CSV headers, `NaN`/`Infinity`, booleans in score fields, and missing/null/unknown statuses.
+- Records the SHA-256 of the raw input file as `source_sha256` and marks CLI-supplied `benchmark`, `revision`, `instrument`, and `labels` entries in `stated_by_author`.
+- Validates the written output file through `sim_memory.readers._eval_document` before succeeding.
+- Pass `--measured-at YYYY-MM-DDTHH:MM:SSZ` from the original eval run whenever available; if omitted, `sim_memory` falls back to the converted file's mtime (conversion time, not original run time).
+
+### Recipe Examples (Adapt Field Names to Your Export)
+
+#### 1. Exported JSON/JSONL rows with boolean pass/fail (e.g. Agnost AI, custom replay packs)
+
+```bash
+wisemem-convert rows \
+  --input replay-export.jsonl \
+  --output candidate.eval.json \
+  --evaluator-id replay-eval \
+  --benchmark-id voice-hangup-pack-v1 \
+  --case-field case_id \
+  --passed-field passed \
+  --label model=gpt-5 \
+  --candidate-ref "$(git rev-parse --short HEAD)" \
+  --measured-at 2026-04-12T10:30:00Z
+```
+
+#### 2. Exported JSON object wrapping a rows array with numeric scores (e.g. Braintrust / Langfuse / LangSmith exports)
+
+```bash
+wisemem-convert rows \
+  --input eval-export.json \
+  --rows-key results \
+  --output candidate.eval.json \
+  --evaluator-id eval-platform \
+  --benchmark-id support-qa-2026 \
+  --case-field metadata.case_name \
+  --score-field scores.correctness \
+  --threshold 0.8 \
+  --direction gte \
+  --label model=claude-sonnet-4 \
+  --measured-at 2026-04-12T10:30:00Z
+```
+
+#### 3. CSV export from any eval dashboard or spreadsheet
+
+```bash
+wisemem-convert csv \
+  --input run.csv \
+  --output candidate.eval.json \
+  --evaluator-id eval-csv \
+  --benchmark-id billing-eval \
+  --case-field case \
+  --status-field status \
+  --detail-field share \
+  --measured-at 2026-04-12T10:30:00Z
+```
+
+#### 4. Simple case-map JSON (`{"case_a": "pass", "case_b": "fail"}` or `{"cases": {...}}`)
+
+```bash
+wisemem-convert case-map \
+  --input summary.json \
+  --output candidate.eval.json \
+  --evaluator-id custom-eval \
+  --benchmark-id regression-v2
+```
+
+Then pass the converted baseline and candidate files straight to `wisemem measure` or `wisemem check`:
+
+```bash
+wisemem measure <attempt-id> --format eval-json \
+  --results candidate.eval.json --baseline baseline.eval.json \
+  --kept --note "fixed account-number pause without regressing silence timeout"
+```
+
+---
+
+## Model-Upgrade Workbench (`wisemem-agent upgrade-plan`)
+
+When moving from `model-a` to `model-b` (or changing evaluators/benchmarks):
+
+1. Run your suite on `model-b` and log one measured reference attempt (`<ref-attempt-id>`).
+2. Generate a read-only re-verification checklist:
+
+```bash
+wisemem-agent --store ./sim-log upgrade-plan --reference <ref-attempt-id> --output markdown
+```
+
+The plan lists:
+- Kept attempts measured in a different setting from `<ref-attempt-id>` (grouped without claiming they are obsolete or safe to remove),
+- Unique files and previously fixed cases for human review,
+- Shell-quoted `wisemem predict` templates (only for groups that actually had previously fixed cases),
+- Any overlapping `flagged_kept` attempts that also warrant human review.
+
+---
+
+## Team Sync & Self-Hosted Server
+
+See [`docs/SELF_HOSTING.md`](SELF_HOSTING.md) for running `wisemem-server` (locally or in Docker behind a TLS reverse proxy), configuring separate read/write tokens, syncing with `wisemem-agent sync`, backups, and GitHub webhooks.

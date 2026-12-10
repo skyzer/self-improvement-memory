@@ -51,7 +51,7 @@ def _statuses(cases: Any, *, where: str) -> dict[str, str]:
         raise SimError(f"{where} has no cases")
     for name, status in cases.items():
         case_name(name, what=f"a case name in {where}")
-        if status not in STATUSES:
+        if type(status) is not str or status not in STATUSES:
             raise SimError(f"not comparable: {where} gives {name} the status {status!r}; it must be pass, fail or skip")
     return dict(cases)
 
@@ -61,58 +61,70 @@ def _labels(value: Any, *, what: str) -> dict[str, str]:
         raise SimError(f"{what} must be an object of short strings")
     for key, text in value.items():
         identifier(key, what=f"a key of {what}")
-        if not isinstance(text, str) or (text and short_text(text, what=f"{what}.{key}", limit=200) != text):
+        if type(text) is not str or (text and short_text(text, what=f"{what}.{key}", limit=200) != text):
             raise SimError(f"{what}.{key} must be a short string without leading, trailing or repeated white space")
     return dict(sorted(value.items()))
 
 
-def _eval_document(path: Path) -> dict[str, Any]:
-    raw = path.read_bytes()
+def _parse_eval_document_bytes(raw: bytes, *, name: str, file_mtime: float | None) -> dict[str, Any]:
     try:
-        document = json.loads(raw)
-    except ValueError as error:
-        raise SimError(f"{path.name} is not JSON: {error}") from error
+        document = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as error:
+        raise SimError(f"{name} is not JSON: {error}") from error
     if not isinstance(document, dict) or document.get("schema") != EVAL_SCHEMA:
-        raise SimError(f"{path.name} is not a {EVAL_SCHEMA} document")
+        raise SimError(f"{name} is not a {EVAL_SCHEMA} document")
     missing, unknown = sorted(EVAL_REQUIRED - set(document)), sorted(set(document) - EVAL_REQUIRED - EVAL_OPTIONAL)
     if missing or unknown:
-        raise SimError(f"{path.name} is not a {EVAL_SCHEMA} document: missing {missing or 'nothing'}, unknown {unknown or 'nothing'}")
-    cases = _statuses(document["cases"], where=path.name)
+        raise SimError(f"{name} is not a {EVAL_SCHEMA} document: missing {missing or 'nothing'}, unknown {unknown or 'nothing'}")
+    cases = _statuses(document["cases"], where=name)
     detail = document.get("detail", {})
     if (not isinstance(detail, dict) or set(detail) - set(cases)
-            or not all(isinstance(share, str) and _SHARE.fullmatch(share) for share in detail.values())):
-        raise SimError(f"{path.name}: detail gives a share such as 4/5 (digits/digits) to cases the document lists, and nothing else")
+            or not all(type(share) is str and _SHARE.fullmatch(share) for share in detail.values())):
+        raise SimError(f"{name}: detail gives a share such as 4/5 (digits/digits) to cases the document lists, and nothing else")
     source, at = document.get("source_sha256", ""), document.get("measured_at", "")
-    if source != "" and not (isinstance(source, str) and _SHA256.fullmatch(source)):
-        raise SimError(f"{path.name}: source_sha256 must be a sha256 in lower-case hex")
+    if source != "" and not (type(source) is str and _SHA256.fullmatch(source)):
+        raise SimError(f"{name}: source_sha256 must be a sha256 in lower-case hex")
     if at != "":
+        if type(at) is not str:
+            raise SimError(f"{name}: measured_at must look like 2026-01-31T12:00:00Z")
         try:
             at = datetime.strptime(at, TIME_FORMAT).strftime(TIME_FORMAT)  # stored as parsed, so two times compare as text
         except (TypeError, ValueError) as error:
-            raise SimError(f"{path.name}: measured_at must look like 2026-01-31T12:00:00Z") from error
-    if not isinstance(document.get("uncommitted_edits", False), bool):
-        raise SimError(f"{path.name}: uncommitted_edits must be true or false")
+            raise SimError(f"{name}: measured_at must look like 2026-01-31T12:00:00Z") from error
+    if type(document.get("uncommitted_edits", False)) is not bool:
+        raise SimError(f"{name}: uncommitted_edits must be true or false")
     instrument, labels = _labels(document.get("instrument", {}), what="instrument"), _labels(document.get("labels", {}), what="labels")
     known = {"revision", "benchmark", *instrument, *labels}
     if len(known) != 2 + len(instrument) + len(labels):
-        raise SimError(f"{path.name}: instrument and labels must use different keys, and neither revision nor benchmark")
+        raise SimError(f"{name}: instrument and labels must use different keys, and neither revision nor benchmark")
     stated = document.get("stated_by_author", [])
-    if not isinstance(stated, list) or not all(isinstance(name, str) and name in known for name in stated):
-        raise SimError(f"{path.name}: stated_by_author may name only {', '.join(sorted(known))}")
+    if not isinstance(stated, list) or not all(type(entry) is str and entry in known for entry in stated):
+        raise SimError(f"{name}: stated_by_author may name only {', '.join(sorted(known))}")
+    if at:
+        time_pair = (at, "document")
+    elif file_mtime is not None:
+        time_pair = (utc(file_mtime), "file")
+    else:
+        raise SimError(f"{name}: measured_at is required when no file modification time is available")
     return {
-        "evaluator": identifier(document["evaluator_id"], what=f"evaluator_id in {path.name}"),
-        "benchmark": identifier(document["benchmark_id"], what=f"benchmark_id in {path.name}"),
+        "evaluator": identifier(document["evaluator_id"], what=f"evaluator_id in {name}"),
+        "benchmark": identifier(document["benchmark_id"], what=f"benchmark_id in {name}"),
         "instrument": instrument,
         "labels": labels,
-        "revision": identifier(document["candidate_ref"], what=f"candidate_ref in {path.name}") if document.get("candidate_ref", "") != "" else "",
+        "revision": identifier(document["candidate_ref"], what=f"candidate_ref in {name}") if document.get("candidate_ref", "") != "" else "",
         "uncommitted_edits": document.get("uncommitted_edits", False),
         "cases": cases,
         "detail": dict(detail),
         "comparison": document.get("comparison"),
         "stated_by_author": set(stated),
         "sha256": source or hashlib.sha256(raw).hexdigest(),
-        "time": (at, "document") if at else (utc(path.stat().st_mtime), "file"),
+        "time": time_pair,
     }
+
+
+def _eval_document(path: Path) -> dict[str, Any]:
+    raw = path.read_bytes()
+    return _parse_eval_document_bytes(raw, name=path.name, file_mtime=path.stat().st_mtime)
 
 
 def _supplied(comparison: Any, before: Mapping[str, str], after: Mapping[str, str], *, where: str) -> tuple[str, list[str]]:

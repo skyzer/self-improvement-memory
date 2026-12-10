@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0
+
+Adds opt-in companion packages for coding-agent hooks, confined stdio MCP, additive bidirectional team sync, model-upgrade re-verification checklists, strict eval-export converters, and a self-hosted team server + read-only Web Timeline UI — all zero-dependency (Python 3.11+ stdlib only) while keeping core `sim_memory` (`wisemem` / `sim-mem`) untouched in store-only isolation.
+
+### Added
+
+- **Transactional attempt import in core (`sim_memory`)**: `validate_attempt`, `attempt_sha256`, `ConflictError`, and `import_attempt(..., expected_sha256=..., allow_create=..., max_attempts=...)` for safe, lock-serialized replication that upgrades unmeasured -> measured only when every prediction field matches identically and never silently overwrites conflicting amendments or measurements.
+- **Coding-agent companion (`wisemem-agent` / `wisemem_agent`)**:
+  - `pre-edit` (`sim.pre_edit.v1`): read-only pre-edit hook briefing with strict `--repo-root` containment, bounded stdin, quiet empty output on zero matches, untrusted-data framing header, and `--fail-open`.
+  - `hook-config`: prints `shlex.quote`-escaped Claude Code `PreToolUse` or Codex read-only MCP config snippets; writes only when `--write <path>` is explicitly provided (with `dir_fd` + `O_NOFOLLOW`, opened-file permission preservation, and best-effort concurrent-edit detection).
+  - `sync` (`sim.sync.v1`): HTTPS-enforced (loopback HTTP allowed unless `--allow-insecure-http`), no-redirect, token-redacted, snapshot-verified keyset-paginated (`store_etag` + `after`) bidirectional additive sync using `ETag` / `If-Match` / `If-None-Match`.
+  - `upgrade-plan` (`sim.upgrade_plan.v1`): read-only model-upgrade re-verification checklist built on `audit(reference_id=...)` with shell-quoted `wisemem predict` templates and overlapping `flagged_kept` human-review items in text, Markdown and JSON outputs.
+- **Confined stdio MCP server (`wisemem-mcp` / `wisemem_agent.mcp`)**: JSON-RPC 2.0 (`2025-03-26`, `2024-11-05`), required `initialize`, raw-byte bounded 1 MiB frames, duplicate-key and non-finite number (`NaN`/`Infinity`/`1e999`) rejection, strict exact types (`type(kept) is bool`), `--read-only` enforced at dispatch, and path-based result reads disabled by default (inline `results_doc`/`baseline_doc` <= 256 KiB requiring explicit `measured_at` on `results_doc`, or explicit `--allow-results-dir <dir>` with `dir_fd` + `O_NOFOLLOW` + `O_NONBLOCK` + mtime preservation + 2 MiB cap).
+- **Strict eval-export converters (`wisemem-convert` / `wisemem_cloud.converters`)**: `case-map`, `rows` (JSON array, object `--rows-key`, or JSONL), and `csv` -> validated `sim.eval_result.v2` with raw `source_sha256`, explicit `stated_by_author` mapping, duplicate/non-finite/bool-score/aliasing/symlink/FIFO refusal via `dir_fd` + `O_NOFOLLOW`, and open-descriptor validation before atomic replacement.
+- **Self-hosted team server & read-only Web UI (`wisemem-server` / `wisemem_cloud.server`, `Dockerfile`, `docs/SELF_HOSTING.md`)**: POSIX `flock` requirement, distinct >=32-char read/write bearer tokens (constant-time comparison), `Host` allowlist (DNS rebinding defense), bounded worker semaphore, per-socket timeouts, `Connection: close`, security headers (`CSP`, `X-Frame-Options: DENY`, `nosniff`, `no-store`), byte-bounded snapshot-verified keyset-paginated `/v1/attempts`, conditional `PUT /v1/attempts/<id>`, `/v1/why`, `/v1/check/<id>`, `/v1/audit`, `POST /v1/pr-files-why`, raw-bytes HMAC-SHA256 `POST /v1/webhook/github` with required `X-GitHub-Delivery` for best-effort in-memory duplicate detection, unauthenticated `/healthz`, XSS-escaped read-only HTML timeline at `/`, and graceful `SIGTERM`/`SIGINT` shutdown.
+- **Integration & coexistence docs (`docs/INTEGRATIONS.md`, updated `README.md`, `docs/EXPLAINER.md`, `adapters/skill/SKILL.md`)**: explicit coexistence patterns and positioning alongside **Mem0**, **Honcho**, Zep, Letta, `claude-mem`, `MEMORY.md`, `AGENTS.md`, and any other memory solution.
+
 ## 0.3.0
 
 Adds targeted read-only querying, CI policy checks, explicit-reference setting-drift audits, symlink hardening and the `wisemem` CLI alias (Wise Memory) while keeping `sim-mem`, `sim.attempt.v1`, `sim.eval_result.v2` and `./sim-log` unchanged.

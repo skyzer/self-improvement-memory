@@ -15,18 +15,34 @@ from .analysis import (
     format_why_text,
     why,
 )
-from .core import SimError, amend, load_attempts, measure, predict, view, withdraw
+from .core import (
+    ConflictError,
+    MAX_ATTEMPT_BYTES,
+    SimError,
+    amend,
+    attempt_sha256,
+    import_attempt,
+    load_attempts,
+    measure,
+    predict,
+    validate_attempt,
+    view,
+    withdraw,
+)
 from .readers import EVAL_SCHEMA, read_eval_json, read_junit
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 __all__ = [
     "AUDIT_SCHEMA",
     "CHECK_GATES",
     "CHECK_SCHEMA",
+    "ConflictError",
     "EVAL_SCHEMA",
+    "MAX_ATTEMPT_BYTES",
     "SimError",
     "WHY_SCHEMA",
     "amend",
+    "attempt_sha256",
     "audit",
     "check_attempt",
     "format_audit_markdown",
@@ -35,11 +51,13 @@ __all__ = [
     "format_check_text",
     "format_why_markdown",
     "format_why_text",
+    "import_attempt",
     "load_attempts",
     "measure",
     "predict",
     "read_eval_json",
     "read_junit",
+    "validate_attempt",
     "view",
     "why",
     "withdraw",
