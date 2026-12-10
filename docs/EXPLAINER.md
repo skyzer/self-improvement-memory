@@ -1,0 +1,72 @@
+# Wise Memory (`wisemem` / `sim-mem`) — Explainer & Architecture Recommendations
+
+## Why Memory Alone Is Not Enough
+
+Most agent stacks today invest in two layers:
+
+1. **Agent memory (`Mem0`, `Zep`, `claude-mem`, `MEMORY.md`)** remembers **what happened** — past conversations, user facts, and session notes.
+2. **Evals and test suites (`pytest`, `Jest`, `Agnost AI`, `Braintrust`, `LangSmith`)** tell you **whether things pass right now**.
+
+Neither layer reliably answers the question engineers and coding agents hit every week:
+
+> **For the file or failing case I am about to touch, what was already tried, what was it predicted to fix, what actually fixed or regressed, and why did the author keep or drop it?**
+
+When that record is missing, three failure modes repeat across teams and coding-agent sessions:
+
+### 1. Voice-agent hang-up & hidden regression
+
+> **Agent:** Can you give me your account number?  
+> **Caller:** One second, let me find it…  
+> *(four seconds of silence)*  
+> **Agent:** Thank you for calling, goodbye.
+
+* **Without Wise Memory:** Someone edits the silence prompt, re-runs the recorded calls, sees the pass count stay `41/42`, and merges *"Fixed the hang-up."* Nobody notices that the hang-up case still failed while a silent-abandonment case regressed and now leaves dead calls open.
+* **With Wise Memory:** Before running the replay pack, the author writes down the predicted case (`wisemem predict`). `wisemem measure` or `wisemem check` compares baseline vs. candidate by exact case name and reports `0 of 1 predicted fixed · 1 regressed`. If the change is kept anyway, the log explicitly prints `KEPT by the author, although nothing predicted was fixed and 1 regressed`.
+
+### 2. Coding-agent "Groundhog Day" retry
+
+> **Engineer (Week 1):** The retry client gives up on timeouts in `src/client/retry.py`. Fix it.  
+> **Agent (Week 1):** *(Edits `src/client/retry.py`; fixes `test_timeout_is_retried`, breaks `test_503_is_retried`, records the attempt with `--dropped --note "fixed timeout but broke 503"`, and reverts the code change.)*  
+> **Engineer (Week 3):** Timeouts in `src/client/retry.py` still fail. Take a look.  
+> **Agent (Week 3):** *(Without Wise Memory, git history only contains merged winners. The agent independently reinvents the exact same timeout edit and burns another cycle discovering `test_503_is_retried`.)*
+
+* **With Wise Memory:** Before editing `src/client/retry.py`, the agent runs `wisemem why --file src/client/retry.py` and immediately sees the dropped attempt and the `test_503_is_retried` regression — without searching a raw chat-memory store.
+* **Honest boundary:** `why` searches only the attempts recorded and shared in the store directory (`./sim-log` or `--store`). A local `git reset` that was never recorded in the store is not visible to anyone else.
+
+### 3. Model-upgrade guard review
+
+> **Engineer:** We're upgrading our support agent from `model-a` to `model-b`. Which of our old prompt guards are still needed, and which were only workarounds for `model-a`?
+
+* **Without Wise Memory:** Prompts accumulate guards indefinitely because nobody knows which case a rule protected or which model it was measured against.
+* **With Wise Memory:** After recording one measured attempt on `model-b`, `wisemem audit --reference <model-b-attempt-id>` compares every recorded kept attempt's `evaluator`, `benchmark`, `instrument`, and `labels` separately against that explicit reference attempt and lists which kept attempts were measured in a different setting — along with their files and the cases fixed in those earlier runs.
+
+---
+
+## How Wise Memory Fits Beside Memory and Evals
+
+| Layer | Examples | Question answered | Role in the stack |
+| --- | --- | --- | --- |
+| **Memory** | `Mem0`, `Zep`, `claude-mem`, `MEMORY.md` | *"What happened?"* | Stores user facts, preferences, and session notes. |
+| **Evals & Tests** | `pytest`, `Jest`, `Agnost AI`, `Braintrust`, `LangSmith` | *"Did it pass right now?"* | Runs suites and produces per-case pass/fail/skip reports. |
+| **Wise Memory** | `wisemem` / `sim-mem` | *"What was tried, what fixed or regressed vs. what was predicted, and why was it kept or dropped?"* | Sits beside both in one directory; replaces neither. |
+
+---
+
+## Architecture Recommendations & Design Rationale
+
+Every v0.3.0 design choice is deliberate:
+
+1. **Keep the core zero-dependency, deterministic, and strictly bounded to `--store`.**
+   * Developers distrust tools that mutate `CLAUDE.md`, `MEMORY.md`, `~/.claude/settings.json`, or install background hooks automatically. Keeping core `sim_memory` stdlib-only, rejecting symlinks in the store, and verifying every CLI subcommand in `NothingOutsideTheStoreTest` preserves that trust boundary.
+2. **Ship `wisemem` alongside `sim-mem` without breaking existing schemas or scripts.**
+   * `pyproject.toml` retains the `self-improvement-memory` package name and exposes both `wisemem` and `sim-mem`. Existing `sim.attempt.v1` attempt files, `sim.eval_result.v2` inputs, default `./sim-log` store path, and `sim-mem` output stay compatible.
+3. **Keep `measured` separate from `decided` — and never inflate claims.**
+   * `kept` and `dropped` are author statements, not proof of causation. `why` groups by `Kept by author` and `Dropped by author`, and `check` labels overlapping entries `Related attempts` with explicit chronology (`earlier` / `later`) rather than asserting a file overlap is a proven dead end.
+4. **Enforce strict evidence states (`recorded`, `live`, `unmeasured`) in `check`.**
+   * Policy gates that inspect measurement outcomes (`--fail-on-regression`, `--fail-on-missed`, `--fail-on-late-prediction`) refuse to silently pass when no measurement exists (exit `2`). `--fail-on-kept-without-fix` requires a recorded decision (`evidence_state == "recorded"`). `--fail-on-unmeasured` fails (exit `1`) when neither a recorded nor a live comparison exists.
+5. **Require an explicit `--reference <attempt-id>` for setting-drift audits.**
+   * Guessing the "newest model" from `measured.at` breaks whenever an older-model run is logged late or two benchmarks share an evaluator. Requiring an explicit measured reference attempt and comparing `evaluator`, `benchmark`, `instrument`, and `labels` as separate namespaces eliminates silent false positives.
+6. **Isolate the GitHub Action (`action.yml`) and keep it read-only.**
+   * `action.yml` runs `python3 -I -B "$GITHUB_ACTION_PATH/scripts/run_action.py"` so PR-controlled files in the checkout directory or `PYTHONPATH` cannot shadow `sim_memory`. All inputs pass through environment variables (zero shell interpolation), Markdown output escapes untrusted text and bounds size, and the Action writes only to `$GITHUB_STEP_SUMMARY` under read-only `pull_request` permissions (no `pull_request_target`, no write-token comment mutation).
+7. **Separate the free OSS core from future automation layers.**
+   * Manual CLI entry works for disciplined teams and CI, while higher-automation workflows (opt-in coding-agent hooks/auto-capture, hosted sync, and managed PR apps) belong in separate opt-in packages or services so the open-source core stays tiny, auditable, and side-effect-free.

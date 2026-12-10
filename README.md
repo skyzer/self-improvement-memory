@@ -1,16 +1,26 @@
-# Self-Improvement Memory (SIM)
+# Wise Memory (`wisemem` / `sim-mem`)
 
-**An experiment log for changes that are measured by a test.** Before you run the test, you write down which cases your change should fix. After the run, the log computes what was fixed, missed and regressed against a baseline run, and records whether you kept the change. A dropped attempt stays in the log, so the next person (or agent) sees what was already tried on the same problem.
+**An experiment log for changes that are measured by a test.** Before you run the test, you write down which cases your change should fix. After the run, the log computes what was fixed, missed and regressed against a baseline run, and records whether you kept or dropped the change. A dropped attempt stays in the log, so the next person (or agent) can query what was already tried on the same file, case or problem before starting over.
 
-The shape follows the memory of attempted edits in [arXiv:2611.18856](https://arxiv.org/abs/2611.18856). It is one small Python package with no dependencies and one command, `sim-mem`.
+The shape follows the memory of attempted edits in [arXiv:2611.18856](https://arxiv.org/abs/2611.18856). It is one small Python package (`self-improvement-memory`) with no dependencies, exposing both `wisemem` and `sim-mem`.
+
+## Memory vs. Evals vs. Wise Memory
+
+| Layer | Examples | Question it answers |
+| --- | --- | --- |
+| **Memory** | `Mem0`, `Zep`, `claude-mem`, `MEMORY.md` | *What happened?* (facts, preferences, session notes) |
+| **Evals & Tests** | `pytest`, `Jest`, `Agnost AI`, `Braintrust`, `LangSmith` | *Did it pass right now?* (point-in-time pass/fail scoreboard) |
+| **Wise Memory** | `wisemem` / `sim-mem` | *What was tried, did it fix what we predicted, what regressed, and why was it kept or dropped?* |
+
+See [`docs/EXPLAINER.md`](docs/EXPLAINER.md) for full scenarios and architecture recommendations.
 
 ## What it changes
 
 An example. A voice agent hangs up while the caller is still looking for their account number:
 
-> **Agent:** Can you give me your account number?
-> **Caller:** One second, let me find it…
-> *(four seconds of silence)*
+> **Agent:** Can you give me your account number?  
+> **Caller:** One second, let me find it…  
+> *(four seconds of silence)*  
 > **Agent:** Thank you for calling, goodbye.
 
 Someone edits the prompt to fix it and re-runs the recorded test calls.
@@ -21,17 +31,17 @@ Someone edits the prompt to fix it and re-runs the recorded test calls.
 | The fix breaks another case | The pass count is unchanged, so it looks harmless. | One case `fixed`, one `regressed`, both named. |
 | The change fixed nothing and was kept | Reads as a success. | `KEPT by the author, although nothing predicted was fixed`. |
 | The claim was written after seeing the results | Looks like a prediction. | `PREDICTION WRITTEN AFTER THE RESULTS`. |
-| Someone meets the same problem a month later | Starts from zero and may retry what already failed. | Reads what was tried, what it did and why it was dropped. |
+| Someone meets the same file or case a month later | Starts from zero and may retry what already failed. | `wisemem why --file ... --case ...` lists recorded kept and dropped attempts in this store. |
 
 ## Where it can be used
 
 Anywhere a change is judged by named cases that pass or fail and can be run again:
 
 - **Agent prompts and skills**, judged by replayed conversations or an eval set.
-- **A model upgrade**, judged by the same eval set before and after.
+- **A model upgrade**, judged by the same eval set before and after (`wisemem audit --reference <attempt>`).
 - **Flaky or failing tests**, judged by the unit-test report.
 - **Bug fixes with a regression suite**, in any language whose runner writes JUnit XML.
-- **Anything else** that can write a list of case names with pass, fail or skip.
+- **Pull-request CI checks**, via `wisemem check` or the included read-only GitHub Action (`action.yml`).
 
 It does not fit a change with no repeatable test, or a single number such as latency with no cases behind it.
 
@@ -39,13 +49,12 @@ It does not fit a change with no repeatable test, or a single number such as lat
 
 This is a log of experiments. It is **not** an agent memory and it does not stand in for one.
 
-- Its code writes only inside the store directory. It creates that one directory and nothing above it.
-- It reads only the store and the two results files you name in `measure`.
+- The core CLI writes only inside its store directory (`./sim-log` or `--store`). It creates that one directory and nothing above it, and refuses symlinked store directories or symlinked entries inside the store.
+- It reads only the store and the two results files you name in `measure` or `check`.
 - It installs no hook, registers no server and migrates nothing.
+- The optional GitHub Action (`action.yml`) is separate from the core CLI and appends Markdown output to `$GITHUB_STEP_SUMMARY` when enabled.
 
-A test in this repository runs every command with a fixture home directory full of memory and settings files (`MEMORY.md`, `CLAUDE.md`, `AGENTS.md`, agent settings, MCP configuration) and checks that every file under that home is byte-identical afterwards and that nothing was added outside the store. [Known limits](#known-limits) says what that test cannot show.
-
-Keep using whatever memory your project already has. Use this when a change is judged by a test and the outcome is worth leaving for whoever meets the same problem next.
+A test in this repository runs every CLI subcommand (success and refusal) with a fixture home directory full of memory and settings files (`MEMORY.md`, `CLAUDE.md`, `AGENTS.md`, agent settings, MCP configuration) and checks that every file under that home is byte-identical afterwards and that nothing was added outside the store. [Known limits](#known-limits) says what that test cannot show.
 
 ## Quickstart
 
@@ -55,10 +64,18 @@ Requires Python 3.11 or newer.
 pip install -e .
 ```
 
-**1. Before you run the test, write down what the change should fix.**
+Both `wisemem` and `sim-mem` are installed and run the same CLI.
+
+**1. Before editing, check what was already recorded for that file or case.**
 
 ```bash
-sim-mem predict --problem retry-gives-up-early \
+wisemem why --file src/client/retry.py --case tests.test_retry.RetryTest::test_timeout_is_retried
+```
+
+**2. Before you run the test, write down what the change should fix.**
+
+```bash
+wisemem predict --problem retry-gives-up-early \
   --what "Retry on a timeout as well as on a 503" \
   --file src/client/retry.py \
   --predict tests.test_retry.RetryTest::test_timeout_is_retried
@@ -66,20 +83,20 @@ sim-mem predict --problem retry-gives-up-early \
 
 It prints the attempt's id. `--problem` is a slug shared by every attempt at the same problem.
 
-**2. Run your test twice: without the change (the baseline) and with it.**
+**3. Run your test twice: without the change (the baseline) and with it.**
 
-**3. Record what was measured and what you decided.** One of `--kept` and `--dropped` is required.
+**4. Record what was measured and what you decided.** One of `--kept` and `--dropped` is required.
 
 ```bash
-sim-mem measure <attempt> --format junit \
+wisemem measure <attempt> --format junit \
   --results with-the-change.xml --baseline without-it.xml \
   --dropped --note "fixed the timeout case but broke the 503 case"
 ```
 
-**4. Read the log.**
+**5. Read the log.**
 
 ```bash
-sim-mem view
+wisemem view
 ```
 
 ```text
@@ -95,30 +112,97 @@ sim-mem view
     results 2026-03-02T10:14:09Z (from the file), prediction 2026-03-02T10:02:51Z (clock times, not proof)
 ```
 
-A typo in a prediction is corrected with `sim-mem amend <attempt> --predict <case>` or removed with `sim-mem withdraw <attempt>`, as long as the attempt is not measured.
+A typo in a prediction is corrected with `wisemem amend <attempt> --predict <case>` or removed with `wisemem withdraw <attempt>`, as long as the attempt is not measured.
 
 The store is `./sim-log` unless you pass `--store <directory>`. Commit it with your code.
+
+## Querying, Checking and Auditing (Read-Only)
+
+All three commands below are strictly read-only and support `--output text|markdown|json`.
+
+### `why` — Targeted lookup before editing (`sim.why.v1`)
+
+```bash
+wisemem why --file src/client/retry.py --case tests.test_retry.RetryTest::test_timeout_is_retried --output text
+```
+
+- Requires at least one of `--file`, `--case` or `--problem`; validates all selectors before reading the store.
+- Matches attempts where **any** supplied selector matches (OR across selectors). Case matching checks `predicted` and (when measured) `fixed`, `missed`, `already_passing`, `regressed` and `also_improved` using exact case names.
+- Groups matches chronologically into **Kept by author**, **Dropped by author** and **Not measured**, printing exact `matched_on` reasons for each attempt. Missing or empty stores return an empty successful result (`exit 0`).
+
+### `check` — Read-only attempt check & CI policy gates (`sim.check.v1`)
+
+```bash
+# Check a recorded attempt in the store
+wisemem check <attempt> --fail-on-regression --fail-on-kept-without-fix
+
+# Live read-only CI check of an unmeasured attempt against fresh results (writes nothing to the store)
+wisemem check <attempt> --format junit --results pr.xml --baseline base.xml \
+  --fail-on-regression --fail-on-missed --output markdown
+```
+
+- **Three explicit `evidence_state` values:**
+  - `recorded`: attempt is measured in the store (`recorded_in_store: true`, `decided` present).
+  - `live`: unmeasured attempt compared in memory against `--results` and `--baseline` (`recorded_in_store: false`, `decided: null`; input SHA-256 hashes, full setting and time source are included).
+  - `unmeasured`: unmeasured attempt with no `--results`/`--baseline` (`measured: null`, `decided: null`, summary counts `null` rather than `0`).
+- **Policy gates and exit codes:**
+  - `0`: valid check completed and all enabled gates passed.
+  - `1`: valid check completed and one or more enabled gates failed (stdout still emits the full text, Markdown or JSON document).
+  - `2`: error (stderr only) — missing attempt, malformed store, invalid flags, live inputs supplied for an already-measured attempt, or an inapplicable gate.
+  - `--fail-on-regression`, `--fail-on-missed` and `--fail-on-late-prediction` require measurement evidence (`recorded` or `live`); on an `unmeasured` attempt they exit `2` instead of silently passing.
+  - `--fail-on-kept-without-fix` requires a recorded decision (`recorded`); on `live` or `unmeasured` attempts it exits `2`.
+  - `--fail-on-unmeasured` exits `1` when `evidence_state` is `unmeasured` and passes when `recorded` or `live`.
+- **Related attempts:** lists other attempts in the store overlapping the target's problem, files or case set, labeled `earlier`, `later` or `same_timestamp` by `predicted_at` (never inventing order from random IDs when timestamps tie) with their author decision and exact `matched_on` fields. Overlap is informational only and never blocks a gate.
+
+### `audit` — Explicit-reference setting drift & store health (`sim.audit.v1`)
+
+```bash
+wisemem audit --reference <measured-attempt-id> [--evaluator <id>] [--output text|markdown|json]
+```
+
+- Lists are non-exclusive (one kept attempt can appear in both `different_setting` and `flagged_kept`):
+  - `different_setting`: `null` when `--reference` is omitted (drift is reported as unknown rather than guessing a "newest" model); when `--reference <id>` is provided, compares `evaluator`, `benchmark`, `instrument` and `labels` as separate namespaces against that measured reference attempt.
+  - `flagged_kept`: kept attempts with `kept_without_fix`, `has_regressions`, `prediction_written_after_results` or `uncommitted_edits`.
+  - `unmeasured`: unmeasured predictions reported separately with `evaluator: null` (not filtered out by `--evaluator` because unmeasured attempts have no evaluator).
+  - `dropped_by_problem`: dropped attempt counts and IDs grouped by problem slug.
+
+### GitHub Action (`action.yml`)
+
+A read-only composite GitHub Action runs `wisemem check` in Python isolated mode (`python3 -I -B`) strictly from `$GITHUB_ACTION_PATH/src` with environment-variable inputs and appends the escaped Markdown report to `$GITHUB_STEP_SUMMARY`. See [`docs/examples/wisemem-pr-check.yml`](docs/examples/wisemem-pr-check.yml).
+
+- **Provenance boundary:** the Action compares only the two report files your workflow supplies; it does not prove which commits produced them or prevent file modification times from changing during artifact transfer.
+
+## Versioned JSON Output Schemas
+
+Each read-only command emits one JSON object on stdout when `--output json` is set (on both exit `0` and gate exit `1`; exit `2` writes diagnostics to stderr only). Additive optional fields bump minor versions only if backwards-compatible; breaking key/type changes increment the schema version.
+
+| Schema | Command | Top-level keys |
+| --- | --- | --- |
+| `sim.why.v1` | `why` | `schema`, `query` (`problem`, `files`, `cases`), `total_attempts_in_store`, `matched_count`, `kept`, `dropped`, `unmeasured` |
+| `sim.check.v1` | `check` | `schema`, `attempt`, `evidence_state`, `recorded_in_store`, `summary`, `measured`, `decided`, `flags`, `gates` (`passed`, `checks`), `related_attempts` |
+| `sim.audit.v1` | `audit` | `schema`, `evaluator_filter`, `counts`, `reference`, `different_setting`, `flagged_kept`, `unmeasured`, `dropped_by_problem` |
 
 ## What you can rely on
 
 - **Measured and decided are separate.** `measured` is computed from the two results files. `decided` is what the author said they did. The view says so when a change was kept although nothing predicted was fixed, or although something regressed.
 - **A run that cannot be compared is refused, not recorded.** The two runs must ask the same cases with the same evaluator, benchmark and instrument, and each must have measured something. A refused measurement leaves the attempt unmeasured.
 - **An attempt is measured once.** A second run of the same change is a new attempt. A measured attempt cannot be amended or withdrawn.
-- **The order of prediction and measurement is recorded, not enforced.** Both are clock times. When the results are older than the prediction, the view says `PREDICTION WRITTEN AFTER THE RESULTS`. Amending a prediction resets its time. Nothing stops anyone from editing a file or its time, so read the timing as evidence.
+- **The order of prediction and measurement is recorded, not enforced.** Both are clock times. When the results are older than the prediction, the view and check say `PREDICTION WRITTEN AFTER THE RESULTS`. Amending a prediction resets its time. Nothing stops anyone from editing a file or its time, and copied files can change file mtime, so read timing (and `--fail-on-late-prediction`) as a clock-based indicator, not cryptographic proof.
 - **The store keeps what it is given.** Case names, statuses, hashes, short labels and your own text (`--problem`, `--what`, `--file`, `--note`) are written with no check of their content (free text has its white space collapsed, and `--file` its slashes made forward). Put no secret in them, and read an attempt file before you publish it.
 - **No message text is copied from a results file.** From a JUnit report only test names and statuses are read. From an evaluation document only the keys in the table below are read: per case that is a status and an optional share such as `4/5`. `instrument` and `labels` are short strings the evaluator chooses.
-- **A name is taken exactly as written, or refused.** A case name is any one line of printable text, 1 to 300 characters, with no white space at either end: `tests.test_retry::test_waits`, `Header renders::should show the logo`, `test_get[GET /users]`. It is never trimmed or rewritten, in a report, in an evaluation document or in `--predict`, so two different names are always two different cases and a prediction matches character by character. Ids and keys (the evaluator, the benchmark, a revision, a rule name, instrument and label keys) are plain identifiers: letters, digits and `_ . : / @ # [ ] ( ) = , + -`, with no spaces.
+- **A name is taken exactly as written, or refused.** A case name is any one line of printable text, 1 to 300 characters, with no white space at either end: `tests.test_retry::test_waits`, `Header renders::should show the logo`, `test_get[GET /users]`. It is never trimmed or rewritten, in a report, in an evaluation document, in `--predict` or in `--case`. Ids and keys (the evaluator, the benchmark, a revision, a rule name, instrument and label keys) are plain identifiers: letters, digits and `_ . : / @ # [ ] ( ) = , + -`, with no spaces.
 - **One file per attempt.** Files are named by date and a random id, and there is no counter or index. Two git branches that each add an attempt add two files and merge without a conflict.
-- **Every file in the store is an attempt.** Any other file there is an error that names the file, because a file the view skipped would be an attempt nobody can see.
+- **Every file in the store is an attempt.** Any other file, directory or symbolic link in the store (or a symlinked store directory) is an error that names the entry, because a skipped entry would be an attempt nobody can see.
 
 What counts as fixed: a predicted case is `fixed` when it did not pass in the baseline and passes with the change. One that passed in both runs is `already passing`. One that does not pass with the change is `missed`. These are read from the statuses of the two runs and from nothing else. An evaluator's own rule can decide only what `regressed`.
 
 ### Known limits
 
-- **Two commands at the same moment.** There is no lock. Two processes that measure or amend the same attempt at once can both pass the "not measured yet" check, and the later write wins.
-- **Times have one-second resolution.** A prediction written in the same second as the results is not flagged as written after them.
+- **Queries search only the supplied store.** An attempt that was dropped after a local `git reset` without being recorded and shared in the store is not visible to teammates or later sessions.
+- **Two commands at the same moment.** On POSIX systems, reads and writes hold an exclusive `flock` on the store directory file descriptor (with no extra lock file on disk) so local concurrent `measure`, `amend` and `withdraw` calls do not overwrite or delete a newly measured attempt. On non-POSIX systems or network filesystems without working `flock`, two concurrent processes can still race.
+- **Times have one-second resolution.** A prediction written in the same second as the results is not flagged as written after them. File mtimes (used by JUnit and eval-json without `measured_at`) can change when files are copied or downloaded as CI artifacts.
 - **A JUnit id does not record where the classname ends.** `classname::name` is joined as written. A report that lists the same id twice is refused; two reports in which a test moved between class and name around a `::` are not told apart.
-- **A label or instrument key named `baseline_revision`.** When a results document has such a key and lists it in `stated_by_author`, the view also marks the baseline revision `(stated)`.
+- **A label or instrument key named `baseline_revision`.** When a results document has such a key and lists it in `stated_by_author`, the view and check also mark the baseline revision `(stated)`.
 - **The untouched-home test compares files.** It detects a change to any file under its fixture home. It cannot detect a read, or a write to an absolute path outside that home. Python may also cache bytecode beside the installed package, as it does for any package.
 
 ## Attaching it to a test
@@ -163,13 +247,13 @@ Unknown keys are refused. Without `comparison`, the log's own rule for what regr
 
 ### For agents
 
-[`adapters/skill/SKILL.md`](adapters/skill/SKILL.md) is an optional skill that gives an agent the commands above. It does not change how the agent uses its memory.
+[`adapters/skill/SKILL.md`](adapters/skill/SKILL.md) is an optional skill that gives an agent the `why` / `predict` / `measure` / `check` / `audit` workflow. It does not change how the agent uses its memory.
 
-## About the earlier version and its benchmark
+## About earlier versions and the 0.1.0 benchmark
 
-Version 0.1.0 of this package was a broader memory system with directives, a migration from other memory formats, session hooks, an MCP server and a carry between models. Version 0.2.0 removes all of that; see [CHANGELOG.md](CHANGELOG.md).
+Version 0.1.0 of this package was a broader memory system with directives, a migration from other memory formats, session hooks, an MCP server and a carry between models. Version 0.2.0 removed all of that to focus on the experiment log; version 0.3.0 adds read-only querying (`why`), CI policy checking (`check` + `action.yml`), explicit-reference audits (`audit`) and the `wisemem` CLI alias while keeping `sim-mem` and the `sim.attempt.v1` / `sim.eval_result.v2` contracts intact. See [CHANGELOG.md](CHANGELOG.md).
 
-The 0.1.0 README carried a benchmark table comparing memory arms rendered into a model's prompt. That benchmark measured the removed parts (the `full`, `paper` and problem-only renders, the carry and the quarantine). It says nothing about this version, so the numbers, the evaluation report and the benchmark scripts are no longer in the tree. They remain in the git history at the 0.1.0 commit. This version has no benchmark of its own. The 0.1.0 README also claimed that the tool had replaced a multi-gigabyte memory database and several hundred memory files on a workstation; that replacement was undone and the claim is withdrawn.
+The 0.1.0 README carried a benchmark table comparing memory arms rendered into a model's prompt. That benchmark measured the removed parts (the `full`, `paper` and problem-only renders, the carry and the quarantine). It says nothing about 0.2.0 or 0.3.0, so the numbers, the evaluation report and the benchmark scripts are no longer in the tree (they remain in git history at the 0.1.0 commit). This version has no benchmark of its own. The 0.1.0 README also claimed that the tool had replaced a multi-gigabyte memory database and several hundred memory files on a workstation; that replacement was undone and the claim is withdrawn.
 
 ## Development
 

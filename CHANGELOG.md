@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0
+
+Adds targeted read-only querying, CI policy checks, explicit-reference setting-drift audits, symlink hardening and the `wisemem` CLI alias (Wise Memory) while keeping `sim-mem`, `sim.attempt.v1`, `sim.eval_result.v2` and `./sim-log` unchanged.
+
+### Added
+
+- **`wisemem` CLI alias** alongside `sim-mem` in `pyproject.toml`. Invoking `sim-mem` preserves its help, version and error prefix; invoking `wisemem` displays `wisemem`.
+- **`why` (`sim.why.v1`)**: targeted read-only lookup by `--file`, `--case` and/or `--problem` (exact OR matching, validated before store access), grouped by `Kept by author`, `Dropped by author` and `Not measured`, with `--output text|markdown|json`.
+- **`check` (`sim.check.v1`)**: read-only check of a recorded, live-compared (`--results` + `--baseline`) or unmeasured attempt with explicit `evidence_state` (`recorded` / `live` / `unmeasured`), strict policy gates (`--fail-on-regression`, `--fail-on-missed`, `--fail-on-late-prediction`, `--fail-on-unmeasured`, `--fail-on-kept-without-fix`), chronology-labeled `related_attempts`, and exit codes `0` (pass), `1` (gate fail) and `2` (error or inapplicable gate).
+- **`audit` (`sim.audit.v1`)**: read-only store audit with optional explicit `--reference <attempt>` comparing `evaluator`, `benchmark`, `instrument` and `labels` as separate namespaces, plus non-exclusive `flagged_kept`, `unmeasured` (evaluator unknown) and `dropped_by_problem` lists.
+- **Hardened read-only GitHub Action (`action.yml` + `scripts/run_action.py`)** and workflow example (`docs/examples/wisemem-pr-check.yml`): runs via `python3 -I -B` strictly from `$GITHUB_ACTION_PATH/src`, passes all inputs via environment variables, escapes untrusted Markdown/HTML, writes `$GITHUB_STEP_SUMMARY` and preserves exact exit codes.
+- **Symlink rejection** for symlinked store directories and symlinked entries/targets inside the store.
+- **Technical explainer** (`docs/EXPLAINER.md`) and updated optional agent skill (`adapters/skill/SKILL.md`).
+
 ## 0.2.0
 
 The package has one job now: an experiment log for changes measured by a test. It sits beside whatever memory a project uses and replaces none of it. Nothing from 0.1.0 is kept for compatibility, and a 0.1.0 store is not read.

@@ -1,0 +1,81 @@
+name: "Wise Memory Check"
+description: "Read-only check of a Wise Memory (sim-mem) experiment attempt with policy gates and GitHub step summary output."
+
+inputs:
+  store:
+    description: "Path to the experiment-log directory (default: sim-log)"
+    required: false
+    default: "sim-log"
+  attempt:
+    description: "Attempt ID to check (e.g. 2026-03-02-1f0c9a3e)"
+    required: true
+  results:
+    description: "Optional live-mode results file path (must be paired with baseline)"
+    required: false
+    default: ""
+  baseline:
+    description: "Optional live-mode baseline file path (must be paired with results)"
+    required: false
+    default: ""
+  format:
+    description: "Optional live-mode input format: eval-json or junit"
+    required: false
+    default: ""
+  benchmark:
+    description: "Optional live JUnit benchmark identifier (recorded as stated)"
+    required: false
+    default: ""
+  revision:
+    description: "Optional live JUnit candidate revision identifier (recorded as stated)"
+    required: false
+    default: ""
+  baseline-revision:
+    description: "Optional live JUnit baseline revision identifier (recorded as stated)"
+    required: false
+    default: ""
+  fail-on-regression:
+    description: "Exit 1 if any case regressed (requires recorded or live measurement)"
+    required: false
+    default: "false"
+  fail-on-missed:
+    description: "Exit 1 if any predicted case missed (requires recorded or live measurement)"
+    required: false
+    default: "false"
+  fail-on-late-prediction:
+    description: "Exit 1 if prediction clock time is after results time (requires recorded or live measurement)"
+    required: false
+    default: "false"
+  fail-on-unmeasured:
+    description: "Exit 1 if the attempt has neither a recorded measurement nor a live comparison"
+    required: false
+    default: "false"
+  fail-on-kept-without-fix:
+    description: "Exit 1 if a recorded attempt was kept by the author with 0 predicted cases fixed"
+    required: false
+    default: "false"
+  write-summary:
+    description: "Append Markdown report (or error summary) to GITHUB_STEP_SUMMARY"
+    required: false
+    default: "true"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run Wise Memory check
+      shell: bash
+      env:
+        INPUT_STORE: ${{ inputs.store }}
+        INPUT_ATTEMPT: ${{ inputs.attempt }}
+        INPUT_RESULTS: ${{ inputs.results }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_BENCHMARK: ${{ inputs.benchmark }}
+        INPUT_REVISION: ${{ inputs.revision }}
+        INPUT_BASELINE_REVISION: ${{ inputs.baseline-revision }}
+        INPUT_FAIL_ON_REGRESSION: ${{ inputs.fail-on-regression }}
+        INPUT_FAIL_ON_MISSED: ${{ inputs.fail-on-missed }}
+        INPUT_FAIL_ON_LATE_PREDICTION: ${{ inputs.fail-on-late-prediction }}
+        INPUT_FAIL_ON_UNMEASURED: ${{ inputs.fail-on-unmeasured }}
+        INPUT_FAIL_ON_KEPT_WITHOUT_FIX: ${{ inputs.fail-on-kept-without-fix }}
+        INPUT_WRITE_SUMMARY: ${{ inputs.write-summary }}
+      run: python3 -I -B "$GITHUB_ACTION_PATH/scripts/run_action.py"

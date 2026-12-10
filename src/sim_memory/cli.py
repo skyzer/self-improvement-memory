@@ -1,44 +1,81 @@
-"""``sim-mem``: write a prediction, record what the test measured, print the log.
+"""``wisemem`` / ``sim-mem``: write a prediction, record what the test measured, query why and check attempts.
 
-    sim-mem predict --problem <slug> --what "<the change>" --file <path> --predict <case> [--predict <case> ...]
-    sim-mem amend <attempt> [--problem <slug>] [--what "..."] [--file <path> ...] [--predict <case> ...]
-    sim-mem withdraw <attempt>
-    sim-mem measure <attempt> --results <with the change> --baseline <without it> [--format eval-json|junit] (--kept | --dropped)
-    sim-mem view [--problem <slug>]
+    wisemem predict --problem <slug> --what "<the change>" --file <path> --predict <case> [--predict <case> ...]
+    wisemem amend <attempt> [--problem <slug>] [--what "..."] [--file <path> ...] [--predict <case> ...]
+    wisemem withdraw <attempt>
+    wisemem measure <attempt> --results <with the change> --baseline <without it> [--format eval-json|junit] (--kept | --dropped)
+    wisemem view [--problem <slug>]
+    wisemem why [--file <path> ...] [--case <case> ...] [--problem <slug>] [--output text|markdown|json]
+    wisemem check <attempt> [--results <with> --baseline <without> [--format eval-json|junit]] [--fail-on-...] [--output text|markdown|json]
+    wisemem audit [--reference <attempt>] [--evaluator <id>] [--output text|markdown|json]
 
 This code writes only inside ``--store`` (default: ``sim-log`` in the current directory).  It creates that one
-directory and nothing above it, and reads only the store and the two results files named in ``measure``.
+directory and nothing above it, and reads only the store and the two results files named in ``measure`` or ``check``.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 from typing import Sequence
 
 from . import __version__
-from .core import SimError, amend, measure, predict, unmeasured, view, withdraw
+from .analysis import (
+    audit,
+    check_attempt,
+    format_audit_markdown,
+    format_audit_text,
+    format_check_markdown,
+    format_check_text,
+    format_why_markdown,
+    format_why_text,
+    why,
+)
+from .core import SimError, amend, load_attempts, measure, predict, unmeasured, view, withdraw
 from .readers import read_eval_json, read_junit
 
 
-def parser() -> argparse.ArgumentParser:
-    root = argparse.ArgumentParser(prog="sim-mem", description="An experiment log for changes measured by a test.")
-    root.add_argument("--version", action="version", version=f"sim-mem {__version__}")
+def _program_name(prog: str | None = None) -> str:
+    if prog:
+        return prog
+    invoked = Path(sys.argv[0]).name if sys.argv else ""
+    if invoked in ("wisemem", "wisemem.exe"):
+        return "wisemem"
+    return "sim-mem"
+
+
+def _emit(payload: dict, output: str, *, text_fn, md_fn) -> None:
+    if output == "json":
+        sys.stdout.write(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+    elif output == "markdown":
+        sys.stdout.write(md_fn(payload))
+    else:
+        sys.stdout.write(text_fn(payload))
+
+
+def parser(prog: str = "sim-mem") -> argparse.ArgumentParser:
+    root = argparse.ArgumentParser(prog=prog, description="Wise Memory: an experiment log for changes measured by a test.")
+    root.add_argument("--version", action="version", version=f"{prog} {__version__}")
     root.add_argument("--store", type=Path, default=Path("sim-log"), help="directory of attempt files (default: ./sim-log)")
     commands = root.add_subparsers(dest="command", required=True)
+
     write = commands.add_parser("predict", help="write down a change and what it is expected to fix")
     write.add_argument("--problem", required=True, help="slug shared by every attempt at the same problem")
     write.add_argument("--what", required=True, help="the change, in a sentence")
     write.add_argument("--file", action="append", default=[], help="a repository path the change touches")
     write.add_argument("--predict", action="append", required=True, metavar="CASE", help="a case expected to turn pass")
+
     fix = commands.add_parser("amend", help="correct a prediction that is not measured yet")
     fix.add_argument("attempt")
     fix.add_argument("--problem")
     fix.add_argument("--what")
     fix.add_argument("--file", action="append", help="replaces the list of paths")
     fix.add_argument("--predict", action="append", metavar="CASE", help="replaces the list of predicted cases")
+
     commands.add_parser("withdraw", help="remove a prediction that is not measured yet").add_argument("attempt")
+
     fill = commands.add_parser("measure", help="compute what the test measured, and state what was decided")
     fill.add_argument("attempt")
     fill.add_argument("--results", required=True, type=Path, help="the run with the change")
@@ -51,12 +88,56 @@ def parser() -> argparse.ArgumentParser:
     fill.add_argument("--benchmark", default="", help="junit: a name for the test suite")
     fill.add_argument("--revision", default="", help="junit: the revision that was measured")
     fill.add_argument("--baseline-revision", default="", help="junit: the revision of the baseline run")
+
     commands.add_parser("view", help="print the log").add_argument("--problem", default="")
+
+    lookup = commands.add_parser("why", help="query recorded attempts touching a file, case or problem")
+    lookup.add_argument("--file", action="append", default=[], help="a repository path to look up")
+    lookup.add_argument("--case", action="append", default=[], metavar="CASE", help="a case name to look up")
+    lookup.add_argument("--problem", default=None, help="a problem slug to look up")
+    lookup.add_argument("--output", choices=("text", "markdown", "json"), default="text")
+
+    check = commands.add_parser("check", help="read-only check of an attempt against optional policy gates")
+    check.add_argument("attempt")
+    check.add_argument("--results", type=Path, default=None, help="live mode: the run with the change (read-only)")
+    check.add_argument("--baseline", type=Path, default=None, help="live mode: the run without it (read-only)")
+    check.add_argument("--format", choices=("eval-json", "junit"), default=None, help="live mode: input format (default: eval-json)")
+    check.add_argument("--benchmark", default="", help="live junit mode: a name for the test suite")
+    check.add_argument("--revision", default="", help="live junit mode: the revision that was measured")
+    check.add_argument("--baseline-revision", default="", help="live junit mode: the revision of the baseline run")
+    check.add_argument("--fail-on-regression", action="store_true", help="exit 1 if any case regressed")
+    check.add_argument("--fail-on-missed", action="store_true", help="exit 1 if any predicted case missed")
+    check.add_argument("--fail-on-late-prediction", action="store_true", help="exit 1 if prediction clock time is after results time")
+    check.add_argument("--fail-on-unmeasured", action="store_true", help="exit 1 if attempt has neither recorded nor live measurement")
+    check.add_argument("--fail-on-kept-without-fix", action="store_true", help="exit 1 if recorded kept=true with 0 predicted cases fixed")
+    check.add_argument("--output", choices=("text", "markdown", "json"), default="text")
+
+    aud = commands.add_parser("audit", help="read-only audit of setting drift, flags, unmeasured predictions and dropped attempts")
+    aud.add_argument("--reference", default=None, metavar="ATTEMPT", help="explicit measured attempt id to compare settings against")
+    aud.add_argument("--evaluator", default=None, help="filter measured sections to one evaluator id")
+    aud.add_argument("--output", choices=("text", "markdown", "json"), default="text")
     return root
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    args = parser().parse_args(argv)
+def _read_pair(
+    results: Path,
+    baseline: Path,
+    *,
+    fmt: str,
+    benchmark: str,
+    revision: str,
+    baseline_revision: str,
+) -> dict:
+    if fmt == "junit":
+        return read_junit(results, baseline, benchmark=benchmark, revision=revision, baseline_revision=baseline_revision)
+    if benchmark or revision or baseline_revision:
+        raise SimError("--benchmark, --revision and --baseline-revision are for --format junit; an eval-json document states its own")
+    return read_eval_json(results, baseline)
+
+
+def main(argv: Sequence[str] | None = None, *, prog: str | None = None) -> int:
+    name = _program_name(prog)
+    args = parser(prog=name).parse_args(argv)
     try:
         if args.command == "predict":
             print(predict(args.store, problem=args.problem, what=args.what, files=args.file, predicted=args.predict)["id"])
@@ -67,19 +148,75 @@ def main(argv: Sequence[str] | None = None) -> int:
             withdraw(args.store, args.attempt)
         elif args.command == "measure":
             unmeasured(args.store, args.attempt)  # before any results file is opened
-            if args.format == "junit":
-                reading = read_junit(args.results, args.baseline, benchmark=args.benchmark, revision=args.revision,
-                                     baseline_revision=args.baseline_revision)
-            elif args.benchmark or args.revision or args.baseline_revision:
-                raise SimError("--benchmark, --revision and --baseline-revision are for --format junit; an eval-json document states its own")
-            else:
-                reading = read_eval_json(args.results, args.baseline)
+            reading = _read_pair(
+                args.results,
+                args.baseline,
+                fmt=args.format,
+                benchmark=args.benchmark,
+                revision=args.revision,
+                baseline_revision=args.baseline_revision,
+            )
             attempt = measure(args.store, args.attempt, reading=reading, kept=args.kept, note=args.note)
             sys.stdout.write(view(args.store, problem=attempt["problem"]))
-        else:
+        elif args.command == "view":
             sys.stdout.write(view(args.store, problem=args.problem))
+        elif args.command == "why":
+            report = why(args.store, files=args.file, cases=args.case, problem=args.problem)
+            _emit(report, args.output, text_fn=format_why_text, md_fn=format_why_markdown)
+        elif args.command == "check":
+            live_args = (args.results is not None, args.baseline is not None)
+            if any(live_args) and not all(live_args):
+                raise SimError("--results and --baseline must be given together")
+            live = all(live_args)
+            if not live and (args.format is not None or args.benchmark or args.revision or args.baseline_revision):
+                raise SimError("--format, --benchmark, --revision and --baseline-revision require both --results and --baseline")
+            # Validate attempt existence (and unmeasured status in live mode) before opening any results file.
+            attempts = load_attempts(args.store)
+            found = [item for item in attempts if item["id"] == args.attempt]
+            if not found:
+                raise SimError(f"no attempt {args.attempt} in {args.store}")
+            if live and found[0]["measured"] is not None:
+                raise SimError(
+                    f"{args.attempt} is already measured in {args.store}; omit --results and --baseline to check the recorded attempt"
+                )
+            gates = [
+                gate
+                for gate, enabled in (
+                    ("regression", args.fail_on_regression),
+                    ("missed", args.fail_on_missed),
+                    ("late_prediction", args.fail_on_late_prediction),
+                    ("unmeasured", args.fail_on_unmeasured),
+                    ("kept_without_fix", args.fail_on_kept_without_fix),
+                )
+                if enabled
+            ]
+            # Validate gate applicability before opening results files in live mode too (e.g. kept-without-fix in live mode).
+            if live and "kept_without_fix" in gates:
+                raise SimError(
+                    f"--fail-on-kept-without-fix requires a recorded decision in the store, but {args.attempt} is in live state"
+                )
+            reading = (
+                _read_pair(
+                    args.results,
+                    args.baseline,
+                    fmt=args.format or "eval-json",
+                    benchmark=args.benchmark,
+                    revision=args.revision,
+                    baseline_revision=args.baseline_revision,
+                )
+                if live
+                else None
+            )
+            report = check_attempt(args.store, args.attempt, reading=reading, gates=gates)
+            _emit(report, args.output, text_fn=format_check_text, md_fn=format_check_markdown)
+            return 0 if report["gates"]["passed"] else 1
+        elif args.command == "audit":
+            report = audit(args.store, reference_id=args.reference, evaluator=args.evaluator)
+            _emit(report, args.output, text_fn=format_audit_text, md_fn=format_audit_markdown)
+        else:  # pragma: no cover
+            raise SimError(f"unknown command: {args.command}")
     except (SimError, OSError) as error:
-        print(f"sim-mem: {error}", file=sys.stderr)
+        print(f"{name}: {error}", file=sys.stderr)
         return 2
     return 0
 

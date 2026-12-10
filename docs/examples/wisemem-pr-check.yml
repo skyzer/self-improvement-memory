@@ -1,0 +1,82 @@
+# Example read-only pull_request workflow using the Wise Memory Check Action.
+#
+# Security & provenance notes:
+# - Uses `pull_request` with read-only permissions (never `pull_request_target`).
+# - Pin the action to a full commit SHA in production repositories.
+# - The Action only compares the two report files your workflow passes to it; it
+#   does not verify which commits produced them or prevent file mtime changes
+#   during artifact transfer.
+
+name: Wise Memory Check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  wisemem-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11+
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Replace with your repository's test-dependency installation step.
+      - name: Install project and test runner dependencies
+        run: python3 -m pip install pytest
+
+      # Allow pytest exit code 0 (all pass) or 1 (test failures) so Wise Memory
+      # can compare baseline vs. PR results, while failing immediately on
+      # collection/internal/usage errors (exit code >= 2) or a missing report.
+      - name: Run test suite on PR head
+        run: |
+          set +e
+          pytest --junitxml=pr-results.xml
+          rc=$?
+          set -e
+          if [ "$rc" -ge 2 ]; then
+            exit "$rc"
+          fi
+          test -s pr-results.xml
+
+      # Produce or fetch a trusted baseline report from the exact PR base SHA.
+      - name: Checkout base into separate directory
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base-checkout
+
+      - name: Run baseline test suite
+        working-directory: base-checkout
+        run: |
+          set +e
+          pytest --junitxml=../base-results.xml
+          rc=$?
+          set -e
+          if [ "$rc" -ge 2 ]; then
+            exit "$rc"
+          fi
+          test -s ../base-results.xml
+
+      # Replace the attempt id with the attempt file committed in sim-log/,
+      # and pin `skyzer/self-improvement-memory@<full-commit-sha>` in production.
+      - name: Check predicted fixes and regressions
+        uses: skyzer/self-improvement-memory@main
+        with:
+          store: sim-log
+          attempt: "2026-03-02-1f0c9a3e"
+          results: pr-results.xml
+          baseline: base-results.xml
+          format: junit
+          benchmark: unit
+          revision: ${{ github.sha }}
+          baseline-revision: ${{ github.event.pull_request.base.sha }}
+          fail-on-regression: "true"
+          fail-on-missed: "true"
+          write-summary: "true"

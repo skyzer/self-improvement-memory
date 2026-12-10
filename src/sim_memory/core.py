@@ -29,13 +29,21 @@ and the two results files it is given.
 
 from __future__ import annotations
 
+import errno
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX fallback
+    fcntl = None  # type: ignore[assignment]
 import json
 import os
 import re
+import stat
+import sys
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Iterator, Mapping, Sequence
 
 SCHEMA = "sim.attempt.v1"
 PASS, FAIL, SKIP = STATUSES = ("pass", "fail", "skip")
@@ -57,7 +65,11 @@ DEFAULT_RULE = "sim-default"
 ID_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:/@#\[\]()=,+-]{0,299}$")
 PROBLEM_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,79}$")
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+_DIR_OPEN_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+_FILE_READ_FLAGS = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+_FILE_CREATE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
 
 
 class SimError(ValueError):
@@ -68,8 +80,8 @@ def short_text(value: Any, *, what: str, limit: int = 600) -> str:
     """The author's free text with its white space collapsed."""
 
     text = " ".join(value.split()) if isinstance(value, str) else ""
-    if not text or len(text) > limit:
-        raise SimError(f"{what} must be text of 1 to {limit} characters")
+    if not text or len(text) > limit or not text.isprintable():
+        raise SimError(f"{what} must be printable text of 1 to {limit} characters")
     return text
 
 
@@ -102,7 +114,10 @@ def repository_path(value: Any) -> str:
     parts = Path(text.replace("\\", "/")).parts
     if text.startswith(("/", "\\", "~")) or ".." in parts or re.match(r"[A-Za-z]:", text):
         raise SimError(f"--file {text!r} must be a path inside the repository")
-    return "/".join(part for part in parts if part != ".")
+    normalized = "/".join(part for part in parts if part != ".")
+    if not normalized:
+        raise SimError(f"--file {text!r} must be a path inside the repository")
+    return normalized
 
 
 def utc(moment: float | None = None) -> str:
@@ -113,14 +128,140 @@ def utc(moment: float | None = None) -> str:
 # -- the store: one file per attempt -----------------------------------------
 
 
+def _open_dir_chain(path: Path) -> int:
+    """Open ``path`` by traversing every component via ``dir_fd`` with ``O_NOFOLLOW | O_DIRECTORY``.
+
+    Allows only macOS's top-level ``/var``, ``/tmp`` and ``/etc`` system aliases
+    (resolving into ``/private/<name>`` via no-follow opens) so temporary test
+    directories on macOS work while rejecting every user/project symlinked ancestor.
+    """
+
+    target = path if path.is_absolute() else (Path.cwd() / path)
+    parts = [part for part in target.parts[1:] if part not in ("", ".")]
+    root_fd = os.open(target.anchor or "/", _DIR_OPEN_FLAGS)
+    cur_fd = root_fd
+    cur_path = Path(target.anchor or "/")
+    try:
+        for index, part in enumerate(parts):
+            next_path = cur_path / part
+            try:
+                next_fd = os.open(part, _DIR_OPEN_FLAGS, dir_fd=cur_fd)
+            except OSError as exc:
+                if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+                    try:
+                        is_link = stat.S_ISLNK(os.lstat(part, dir_fd=cur_fd).st_mode)
+                    except OSError:
+                        is_link = exc.errno == errno.ELOOP
+                    if is_link and index == 0 and sys.platform == "darwin" and part in ("var", "tmp", "etc"):
+                        priv_fd = os.open("private", _DIR_OPEN_FLAGS, dir_fd=cur_fd)
+                        try:
+                            next_fd = os.open(part, _DIR_OPEN_FLAGS, dir_fd=priv_fd)
+                        finally:
+                            os.close(priv_fd)
+                    elif is_link:
+                        raise SimError(f"{next_path} is a symbolic link; the log refuses symlinked store directories") from exc
+                    else:
+                        raise SimError(f"{next_path} is not a directory") from exc
+                else:
+                    raise
+            os.close(cur_fd)
+            cur_fd = next_fd
+            cur_path = next_path
+        return cur_fd
+    except BaseException:
+        os.close(cur_fd)
+        raise
+
+
+@contextmanager
+def _locked_store_fd(store: Path, *, create: bool = False) -> Iterator[int | None]:
+    """Open ``store`` safely via component-by-component ``dir_fd`` traversal and hold an exclusive ``flock``."""
+
+    if create:
+        target = store if store.is_absolute() else (Path.cwd() / store)
+        if not target.name or target.name in (".", ".."):
+            raise SimError(f"{store} is not a valid store directory path")
+        try:
+            parent_fd = _open_dir_chain(target.parent)
+        except FileNotFoundError as exc:
+            raise SimError(f"{store.parent} is not a directory; the log creates its store directory and nothing above it") from exc
+        except SimError as exc:
+            if "is not a directory" in str(exc) and "symbolic link" not in str(exc):
+                raise SimError(f"{store.parent} is not a directory; the log creates its store directory and nothing above it") from exc
+            raise
+        try:
+            try:
+                os.mkdir(target.name, dir_fd=parent_fd)
+            except FileExistsError:
+                pass
+            try:
+                store_fd = os.open(target.name, _DIR_OPEN_FLAGS, dir_fd=parent_fd)
+            except OSError as exc:
+                if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+                    try:
+                        is_link = stat.S_ISLNK(os.lstat(target.name, dir_fd=parent_fd).st_mode)
+                    except OSError:
+                        is_link = exc.errno == errno.ELOOP
+                    if is_link:
+                        raise SimError(f"{store} is a symbolic link; the log refuses symlinked store directories") from exc
+                    raise SimError(f"{store} is not a directory") from exc
+                raise
+        finally:
+            os.close(parent_fd)
+    else:
+        try:
+            store_fd = _open_dir_chain(store)
+        except FileNotFoundError:
+            yield None
+            return
+    try:
+        if fcntl is not None:
+            fcntl.flock(store_fd, fcntl.LOCK_EX)
+        yield store_fd
+    finally:
+        if fcntl is not None:
+            try:
+                fcntl.flock(store_fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+        os.close(store_fd)
+
+
+def _write_in_fd(store_fd: int, store: Path, attempt: Mapping[str, Any]) -> None:
+    final_name = f"{attempt['id']}.json"
+    tmp_name = f".{final_name}.{uuid.uuid4().hex[:8]}.tmp"
+    payload = (json.dumps(attempt, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+    created_tmp = False
+    try:
+        try:
+            existing = os.lstat(final_name, dir_fd=store_fd)
+        except FileNotFoundError:
+            existing = None
+        if existing is not None and stat.S_ISLNK(existing.st_mode):
+            raise SimError(f"{final_name} in {store} is a symbolic link; move it out of the store")
+        try:
+            file_fd = os.open(tmp_name, _FILE_CREATE_FLAGS, 0o644, dir_fd=store_fd)
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                raise SimError(f"{tmp_name} in {store} is a symbolic link; move it out of the store") from exc
+            raise
+        created_tmp = True
+        with os.fdopen(file_fd, "wb") as handle:
+            handle.write(payload)
+        os.replace(tmp_name, final_name, src_dir_fd=store_fd, dst_dir_fd=store_fd)
+        created_tmp = False
+    finally:
+        if created_tmp:
+            try:
+                os.unlink(tmp_name, dir_fd=store_fd)
+            except OSError:
+                pass
+
+
 def _write(store: Path, attempt: Mapping[str, Any]) -> None:
-    if not store.parent.is_dir():
-        raise SimError(f"{store.parent} is not a directory; the log creates its store directory and nothing above it")
-    store.mkdir(exist_ok=True)
-    path = store / f"{attempt['id']}.json"
-    partial = path.with_name(f".{path.name}.tmp")
-    partial.write_text(json.dumps(attempt, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(partial, path)
+    with _locked_store_fd(store, create=True) as store_fd:
+        assert store_fd is not None
+        _write_in_fd(store_fd, store, attempt)
 
 
 def _fits(value: Any, shape: Any) -> bool:
@@ -139,36 +280,143 @@ def _fits(value: Any, shape: Any) -> bool:
     return type(value) is shape
 
 
+def _is_utc_timestamp(value: str) -> bool:
+    try:
+        return datetime.strptime(value, TIME_FORMAT).strftime(TIME_FORMAT) == value
+    except ValueError:
+        return False
+
+
+def _is_single_line_printable(value: str, *, min_len: int = 1, max_len: int = 600) -> bool:
+    return min_len <= len(value) <= max_len and value.isprintable() and "\n" not in value and "\r" not in value
+
+
+def _is_valid_case(value: str) -> bool:
+    return 1 <= len(value) <= 300 and value == value.strip() and value.isprintable() and "\n" not in value and "\r" not in value
+
+
+def _is_valid_repo_path(value: str) -> bool:
+    try:
+        return repository_path(value) == value and _is_single_line_printable(value, max_len=260)
+    except SimError:
+        return False
+
+
+def _valid_attempt_semantics(attempt: Mapping[str, Any], *, stem: str) -> bool:
+    if attempt["schema"] != SCHEMA or attempt["id"] != stem:
+        return False
+    if (attempt["measured"] is None) != (attempt["decided"] is None):
+        return False
+    if not PROBLEM_RE.fullmatch(attempt["problem"]):
+        return False
+    if not _is_single_line_printable(attempt["what"], min_len=1, max_len=600):
+        return False
+    if not all(_is_valid_repo_path(path) for path in attempt["files"]):
+        return False
+    if not attempt["predicted"] or not all(_is_valid_case(item) for item in attempt["predicted"]):
+        return False
+    if not _is_utc_timestamp(attempt["predicted_at"]):
+        return False
+    measured = attempt["measured"]
+    if measured is not None:
+        if not (_is_utc_timestamp(measured["at"]) and _is_utc_timestamp(measured["results_time"])):
+            return False
+        if measured["results_time_from"] not in ("file", "document"):
+            return False
+        if not (SHA256_RE.fullmatch(measured["results_sha256"]) and SHA256_RE.fullmatch(measured["baseline_sha256"])):
+            return False
+        if any(value < 0 for value in measured["counts"].values()):
+            return False
+        if not all(_is_valid_case(name) for name in measured["already_passing"]):
+            return False
+        for key in ("fixed", "missed", "regressed", "also_improved"):
+            for row in measured[key]:
+                if not (
+                    _is_valid_case(row["id"])
+                    and _is_single_line_printable(row["was"], min_len=1, max_len=200)
+                    and _is_single_line_printable(row["now"], min_len=1, max_len=200)
+                ):
+                    return False
+        setting = measured["setting"]
+        if not (NAME_RE.fullmatch(setting["evaluator"]) and NAME_RE.fullmatch(setting["comparison_rule"])):
+            return False
+        for opt in ("benchmark", "revision", "baseline_revision"):
+            if setting[opt] != "" and not NAME_RE.fullmatch(setting[opt]):
+                return False
+        for ns in ("instrument", "labels"):
+            for key, val in setting[ns].items():
+                if not NAME_RE.fullmatch(key) or not _is_single_line_printable(val, min_len=0, max_len=200):
+                    return False
+        if any(side not in ("results", "baseline") for side in setting["uncommitted_edits"]):
+            return False
+        if any(not NAME_RE.fullmatch(key) for key in setting["stated_by_author"]):
+            return False
+        decided = attempt["decided"]
+        if not _is_utc_timestamp(decided["at"]):
+            return False
+        if decided["note"] != "" and not _is_single_line_printable(decided["note"], min_len=1, max_len=600):
+            return False
+    return True
+
+
+def _load_attempts_from_fd(store_fd: int, store: Path) -> list[dict[str, Any]]:
+    attempts = []
+    for name in sorted(os.listdir(store_fd)):
+        st = os.lstat(name, dir_fd=store_fd)
+        if stat.S_ISLNK(st.st_mode):
+            raise SimError(f"{name} in {store} is a symbolic link; move it out of the store")
+        attempt = None
+        if stat.S_ISREG(st.st_mode) and name.endswith(".json") and ID_RE.fullmatch(name[:-5]):
+            try:
+                file_fd = os.open(name, _FILE_READ_FLAGS, dir_fd=store_fd)
+            except OSError as exc:
+                if exc.errno == errno.ELOOP:
+                    raise SimError(f"{name} in {store} is a symbolic link; move it out of the store") from exc
+                attempt = None
+            else:
+                try:
+                    fst = os.fstat(file_fd)
+                    if not stat.S_ISREG(fst.st_mode):
+                        os.close(file_fd)
+                        attempt = None
+                    else:
+                        with os.fdopen(file_fd, "rb") as handle:
+                            attempt = json.loads(handle.read().decode("utf-8"))
+                except (OSError, ValueError):
+                    attempt = None
+        if not _fits(attempt, _ATTEMPT) or not _valid_attempt_semantics(attempt, stem=name[:-5]):
+            raise SimError(f"{name} in {store} is not a {SCHEMA} attempt file named after its id; move it out of the store")
+        attempts.append(attempt)
+    return sorted(attempts, key=lambda attempt: (attempt["predicted_at"], attempt["id"]))
+
+
 def load_attempts(store: Path) -> list[dict[str, Any]]:
     """Every attempt in the store, oldest prediction first.  A missing store is an empty one.
 
     Anything else in the directory is an error that names the file: a file the
     view skipped would be an attempt nobody can see, and one with a field of
-    the wrong type would fail later without saying which file it was.
+    the wrong type or invalid shape would fail later without saying which file it was.
     """
 
-    attempts = []
-    for path in sorted(store.iterdir()) if store.is_dir() else ():
-        try:
-            attempt = json.loads(path.read_text(encoding="utf-8")) if path.suffix == ".json" and ID_RE.fullmatch(path.stem) else None
-        except (OSError, ValueError):
-            attempt = None
-        if (not _fits(attempt, _ATTEMPT) or attempt["schema"] != SCHEMA or attempt["id"] != path.stem
-                or (attempt["measured"] is None) != (attempt["decided"] is None)):
-            raise SimError(f"{path.name} in {store} is not a {SCHEMA} attempt file named after its id; move it out of the store")
-        attempts.append(attempt)
-    return sorted(attempts, key=lambda attempt: (attempt["predicted_at"], attempt["id"]))
+    with _locked_store_fd(store, create=False) as store_fd:
+        if store_fd is None:
+            return []
+        return _load_attempts_from_fd(store_fd, store)
 
 
-def unmeasured(store: Path, attempt_id: str, *, verb: str = "measured again") -> dict[str, Any]:
-    """The attempt, or a refusal when it is missing or already measured."""
-
-    found = [attempt for attempt in load_attempts(store) if attempt["id"] == attempt_id]
+def _find_unmeasured(attempts: Sequence[dict[str, Any]], store: Path, attempt_id: str, *, verb: str = "measured again") -> dict[str, Any]:
+    found = [attempt for attempt in attempts if attempt["id"] == attempt_id]
     if not found:
         raise SimError(f"no attempt {attempt_id} in {store}")
     if found[0]["measured"] is not None:
         raise SimError(f"{attempt_id} is already measured and cannot be {verb}; a second run of a change is a new attempt")
     return found[0]
+
+
+def unmeasured(store: Path, attempt_id: str, *, verb: str = "measured again") -> dict[str, Any]:
+    """The attempt, or a refusal when it is missing or already measured."""
+
+    return _find_unmeasured(load_attempts(store), store, attempt_id, verb=verb)
 
 
 def _prediction(*, problem: str, what: str, files: Sequence[str], predicted: Sequence[str]) -> dict[str, Any]:
@@ -188,14 +436,24 @@ def _prediction(*, problem: str, what: str, files: Sequence[str], predicted: Seq
 def predict(store: Path, *, problem: str, what: str, files: Sequence[str], predicted: Sequence[str]) -> dict[str, Any]:
     """Write down a change and what it is expected to fix, as a new attempt file."""
 
-    load_attempts(store)
+    # Validate before creating the store directory so malformed input creates nothing.
     fields = _prediction(problem=problem, what=what, files=files, predicted=predicted)
-    # No counter: two branches that each add an attempt add two files.
-    attempt = {"schema": SCHEMA, "id": f"{fields['predicted_at'][:10]}-{uuid.uuid4().hex[:8]}", **fields,
-               "measured": None, "decided": None}
-    if (store / f"{attempt['id']}.json").exists():
-        raise SimError(f"an attempt {attempt['id']} already exists and is not overwritten; run the command again")
-    _write(store, attempt)
+    with _locked_store_fd(store, create=True) as store_fd:
+        assert store_fd is not None
+        _load_attempts_from_fd(store_fd, store)
+        # Stamp predicted_at inside the lock immediately before writing so lock waits cannot backdate predictions.
+        fields["predicted_at"] = utc()
+        # No counter: two branches that each add an attempt add two files.
+        attempt = {"schema": SCHEMA, "id": f"{fields['predicted_at'][:10]}-{uuid.uuid4().hex[:8]}", **fields,
+                   "measured": None, "decided": None}
+        try:
+            os.lstat(f"{attempt['id']}.json", dir_fd=store_fd)
+            exists = True
+        except FileNotFoundError:
+            exists = False
+        if exists:
+            raise SimError(f"an attempt {attempt['id']} already exists and is not overwritten; run the command again")
+        _write_in_fd(store_fd, store, attempt)
     return attempt
 
 
@@ -203,24 +461,34 @@ def amend(store: Path, attempt_id: str, *, problem: str | None = None, what: str
           files: Sequence[str] | None = None, predicted: Sequence[str] | None = None) -> dict[str, Any]:
     """Correct a prediction that has not been measured.  Its time becomes now: it is a new prediction."""
 
-    attempt = unmeasured(store, attempt_id, verb="amended")
     if problem is None and what is None and files is None and predicted is None:
         raise SimError("nothing to amend: give --problem, --what, --file or --predict")
-    attempt.update(_prediction(
-        problem=attempt["problem"] if problem is None else problem,
-        what=attempt["what"] if what is None else what,
-        files=attempt["files"] if files is None else files,
-        predicted=attempt["predicted"] if predicted is None else predicted,
-    ))
-    _write(store, attempt)
+    with _locked_store_fd(store, create=False) as store_fd:
+        if store_fd is None:
+            raise SimError(f"no attempt {attempt_id} in {store}")
+        attempt = _find_unmeasured(_load_attempts_from_fd(store_fd, store), store, attempt_id, verb="amended")
+        attempt.update(_prediction(
+            problem=attempt["problem"] if problem is None else problem,
+            what=attempt["what"] if what is None else what,
+            files=attempt["files"] if files is None else files,
+            predicted=attempt["predicted"] if predicted is None else predicted,
+        ))
+        _write_in_fd(store_fd, store, attempt)
     return attempt
 
 
 def withdraw(store: Path, attempt_id: str) -> None:
     """Remove a prediction that has not been measured."""
 
-    unmeasured(store, attempt_id, verb="withdrawn")
-    (store / f"{attempt_id}.json").unlink()
+    with _locked_store_fd(store, create=False) as store_fd:
+        if store_fd is None:
+            raise SimError(f"no attempt {attempt_id} in {store}")
+        _find_unmeasured(_load_attempts_from_fd(store_fd, store), store, attempt_id, verb="withdrawn")
+        name = f"{attempt_id}.json"
+        st = os.lstat(name, dir_fd=store_fd)
+        if stat.S_ISLNK(st.st_mode):
+            raise SimError(f"{name} in {store} is a symbolic link; move it out of the store")
+        os.unlink(name, dir_fd=store_fd)
 
 
 # -- measuring an attempt ----------------------------------------------------
@@ -271,22 +539,26 @@ def measure(store: Path, attempt_id: str, *, reading: Mapping[str, Any], kept: b
     which refuse two runs that cannot be compared.
     """
 
-    attempt = unmeasured(store, attempt_id)
-    now = utc()
-    decided = {"kept": bool(kept), "at": now, "note": short_text(note, what="--note") if note else ""}
-    attempt["measured"] = {
-        "at": now,
-        "setting": reading["setting"],
-        "results_sha256": reading["results_sha256"],
-        "baseline_sha256": reading["baseline_sha256"],
-        "results_time": reading["results_time"],
-        "results_time_from": reading["results_time_from"],
-        # Two clocks, both editable: evidence of order, not proof.
-        "prediction_written_after_results": reading["results_time"] < attempt["predicted_at"],
-        **score(attempt["predicted"], reading),
-    }
-    attempt["decided"] = decided
-    _write(store, attempt)
+    note_clean = short_text(note, what="--note") if note else ""
+    with _locked_store_fd(store, create=False) as store_fd:
+        if store_fd is None:
+            raise SimError(f"no attempt {attempt_id} in {store}")
+        attempt = _find_unmeasured(_load_attempts_from_fd(store_fd, store), store, attempt_id)
+        now = utc()
+        decided = {"kept": bool(kept), "at": now, "note": note_clean}
+        attempt["measured"] = {
+            "at": now,
+            "setting": reading["setting"],
+            "results_sha256": reading["results_sha256"],
+            "baseline_sha256": reading["baseline_sha256"],
+            "results_time": reading["results_time"],
+            "results_time_from": reading["results_time_from"],
+            # Two clocks, both editable: evidence of order, not proof.
+            "prediction_written_after_results": reading["results_time"] < attempt["predicted_at"],
+            **score(attempt["predicted"], reading),
+        }
+        attempt["decided"] = decided
+        _write_in_fd(store_fd, store, attempt)
     return attempt
 
 

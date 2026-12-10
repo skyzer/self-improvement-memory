@@ -678,6 +678,10 @@ class NothingOutsideTheStoreTest(unittest.TestCase):
         run(0, "withdraw", third)
         run(0, "view")
         run(0, "view", "--problem", "hangup-during-pause")
+        run(0, "why", "--file", "src/agent.py", "--case", "case_01:guard")
+        run(0, "why", "--problem", "hangup-during-pause", "--output", "json")
+        run(0, "check", first, "--fail-on-regression", "--output", "markdown")
+        run(0, "audit", "--reference", first, "--output", "json")
         # ... and the refusals
         run(2, "predict", "--problem", "Not A Slug", "--what", "see ~/.claude/settings.json", "--predict", "case_01:guard")
         run(0, "predict", "--problem", "hangup-during-pause", "--what", "see ~/.claude/settings.json", "--predict", "case_01:guard")
@@ -688,6 +692,12 @@ class NothingOutsideTheStoreTest(unittest.TestCase):
         run(2, "measure", fourth, "--results", str(self.home / ".claude.json"), "--baseline", str(self.inputs / "before.json"), "--kept")
         run(2, "measure", fourth, "--format", "junit", "--results", str(self.home / "AGENTS.md"),
             "--baseline", str(self.inputs / "before.xml"), "--kept")
+        run(0, "check", fourth, "--results", str(self.inputs / "after.json"), "--baseline", str(self.inputs / "before.json"),
+            "--fail-on-regression", "--fail-on-missed")
+        run(1, "check", fourth, "--fail-on-unmeasured")
+        run(2, "check", fourth, "--fail-on-regression")
+        run(2, "why")
+        run(2, "audit", "--reference", fourth)
         return ran
 
     def test_every_command_leaves_memory_and_settings_byte_identical_and_writes_only_in_the_store(self) -> None:
