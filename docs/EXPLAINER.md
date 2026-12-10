@@ -4,8 +4,8 @@
 
 Most agent stacks today invest in two layers:
 
-1. **Agent memory (`Mem0`, `Honcho`, `Zep`, `Letta`, `claude-mem`, `MEMORY.md`)** remembers **what happened** — past conversations, user facts, peer models, and session notes.
-2. **Evals and test suites (`pytest`, `Jest`, `Agnost AI`, `Braintrust`, `Langfuse`, `LangSmith`)** tell you **whether things pass right now**.
+1. **Agent memory (`Mem0`, `Honcho`, `Zep` / `Graphiti`, `Letta`, `Hindsight`, `LangMem`, `Supermemory`, `Cognee`, `claude-mem`, `OpenMemory`, `MEMORY.md`)** remembers **what happened** — past conversations, user facts, peer models, temporal graphs, and session notes.
+2. **Evals and test suites (`pytest`, `Jest`, `Vitest`, `Promptfoo`, `DeepEval`, `Agnost AI`, `Braintrust`, `Langfuse`, `LangSmith`)** tell you **whether things pass right now**.
 
 Neither layer reliably answers the question engineers and coding agents hit every week:
 
@@ -42,21 +42,21 @@ When that record is missing, three failure modes repeat across teams and coding-
 
 ---
 
-## Works Alongside Mem0, Honcho, and Any Other Memory Solution
+## Works Alongside Mem0, Honcho, Zep, Letta, Hindsight, LangMem, Supermemory, Cognee, claude-mem, OpenMemory & Any Other Memory Solution
 
 Wise Memory is deliberately built to **coexist side by side** with every memory system rather than replace or wrap it:
 
 - **Mem0 + Wise Memory:** Mem0 recalls user preferences, domain facts, and conversation summaries at runtime. Wise Memory lives in `./sim-log` and records which prompt, retrieval, or code changes were tested against named eval cases and why they were kept or dropped. Neither system modifies the other's storage.
 - **Honcho + Wise Memory:** Honcho builds peer/user representations and dialectical context across sessions. Wise Memory records engineering experiments over the agent's prompts, tools, and harness so teams do not repeat failed edits or lose track of which prompt guards protect which regression cases.
-- **Zep, Letta, `claude-mem`, `MEMORY.md`, `AGENTS.md`, or any custom store:** When kept in its own `--store` directory (default `./sim-log`), core `wisemem` / `sim-mem` writes only inside `--store` and reads only `--store` plus explicitly named result files. Your memory database, vector store, and markdown instruction files stay untouched.
+- **Zep / Graphiti, Letta (MemGPT), Hindsight, LangMem, Supermemory, Cognee, `claude-mem`, OpenMemory, `MEMORY.md`, `AGENTS.md`, or any custom store:** When kept in its own `--store` directory (default `./sim-log`), core `wisemem` / `sim-mem` writes only inside `--store` and reads only `--store` plus explicitly named result files. Your memory database, knowledge graph, vector store, and markdown instruction files stay untouched.
 
 | Layer | Examples | Question answered | Role in the stack |
 | --- | --- | --- | --- |
-| **Memory** | `Mem0`, `Honcho`, `Zep`, `Letta`, `claude-mem`, `MEMORY.md`, any memory DB | *"What happened?"* | Stores user facts, peer models, preferences, and session notes. |
-| **Evals & Tests** | `pytest`, `Jest`, `Agnost AI`, `Braintrust`, `Langfuse`, `LangSmith` | *"Did it pass right now?"* | Runs suites and produces per-case pass/fail/skip reports. |
+| **Memory** | `Mem0`, `Honcho`, `Zep` / `Graphiti`, `Letta`, `Hindsight`, `LangMem`, `Supermemory`, `Cognee`, `claude-mem`, `OpenMemory`, `MEMORY.md`, any memory DB | *"What happened?"* | Stores user facts, peer models, temporal graphs, preferences, and session notes. |
+| **Evals & Tests** | `pytest`, `Jest`, `Vitest`, `Promptfoo`, `DeepEval`, `Agnost AI`, `Braintrust`, `Langfuse`, `LangSmith` | *"Did it pass right now?"* | Runs suites and produces per-case pass/fail/skip reports. |
 | **Wise Memory** | `wisemem` / `sim-mem` | *"What was tried, what fixed or regressed vs. what was predicted, and why was it kept or dropped?"* | Sits beside both in one directory; replaces neither. |
 
-See [`docs/INTEGRATIONS.md`](INTEGRATIONS.md) for concrete Mem0, Honcho, Claude Code, Codex MCP, and eval-converter recipes.
+See [`docs/INTEGRATIONS.md`](INTEGRATIONS.md) for side-by-side coexistence across all 10+ memory ecosystems, coding agents, and eval-converter recipes.
 
 ---
 

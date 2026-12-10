@@ -4,21 +4,21 @@
 
 The shape follows the memory of attempted edits in [arXiv:2611.18856](https://arxiv.org/abs/2611.18856). It is one zero-dependency Python 3.11+ package (`self-improvement-memory`) exposing the core CLI (`wisemem` / `sim-mem`) plus opt-in companion tools for coding-agent hooks, MCP, eval conversion, model-upgrade planning, and self-hosted team sync.
 
-## Works Alongside Mem0, Honcho, and Any Other Memory Solution
+## Works Alongside Mem0, Honcho, Zep, Letta, Hindsight, LangMem, Supermemory, Cognee, claude-mem, OpenMemory & Any Other Memory Solution
 
 Wise Memory is **not** a replacement for agent memory — it is the **missing experiment-and-decision layer** that sits cleanly beside whatever memory stack you already use:
 
-- **Coexists beside [Mem0](https://mem0.ai), [Honcho](https://honcho.dev), Zep, Letta, `claude-mem`, `MEMORY.md`, `AGENTS.md`, or custom memory stores** when given its own `--store` directory (default `./sim-log`; do not point `--store` at another tool's data directory).
+- **Coexists beside Mem0, Honcho, Zep (Graphiti), Letta (MemGPT), Hindsight, LangMem, Supermemory, Cognee, `claude-mem`, OpenMemory, `MEMORY.md` / `CLAUDE.md` / `AGENTS.md`, and custom memory stores** when given its own `--store` directory (default `./sim-log`; do not point `--store` at another tool's data directory).
 - Core `wisemem` / `sim-mem` writes only inside `--store` and reads only `--store` plus the result files you explicitly pass — it does not open or modify another memory system's database or instruction files.
-- Keeps your memory layer focused on *what happened* (user facts, preferences, peer models, session context), while Wise Memory answers *what changes were tried, what actually fixed or regressed vs. predicted, and why they were kept or dropped*.
+- Keeps your memory layer focused on *what happened* (user facts, preferences, peer models, knowledge graphs, session notes), while Wise Memory answers *what changes were tried, what actually fixed or regressed vs. predicted, and why they were kept or dropped*.
 
 | Layer | Examples | Question it answers |
 | --- | --- | --- |
-| **Memory** | `Mem0`, `Honcho`, `Zep`, `Letta`, `claude-mem`, `MEMORY.md`, `AGENTS.md`, any memory DB | *What happened?* (user facts, peer models, preferences, session notes) |
-| **Evals & Tests** | `pytest`, `Jest`, `Agnost AI`, `Braintrust`, `Langfuse`, `LangSmith` | *Did it pass right now?* (point-in-time pass/fail scoreboard) |
+| **Memory** | `Mem0`, `Honcho`, `Zep` / `Graphiti`, `Letta` (MemGPT), `Hindsight`, `LangMem`, `Supermemory`, `Cognee`, `claude-mem`, `OpenMemory`, `MEMORY.md` / `CLAUDE.md` / `AGENTS.md` | *What happened?* (user facts, peer models, temporal graphs, preferences, session notes) |
+| **Evals & Tests** | `pytest`, `Jest`, `Vitest`, `Promptfoo`, `DeepEval`, `Agnost AI`, `Braintrust`, `Langfuse`, `LangSmith` | *Did it pass right now?* (point-in-time pass/fail scoreboard) |
 | **Wise Memory** | `wisemem` / `sim-mem` | *What was tried, did it fix what we predicted, what regressed, and why was it kept or dropped?* |
 
-See [`docs/EXPLAINER.md`](docs/EXPLAINER.md) for full scenarios and [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md) for side-by-side patterns with Mem0, Honcho, coding agents, and eval platforms.
+See [`docs/EXPLAINER.md`](docs/EXPLAINER.md) for full scenarios and [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md) for side-by-side coexistence across all 10+ memory ecosystems, coding agents, and eval platforms.
 
 ## What it changes
 
@@ -53,7 +53,7 @@ It does not fit a change with no repeatable test, or a single number such as lat
 
 ## It sits beside your memory and replaces none of it
 
-This is a log of experiments. It is **not** an agent memory and it does not stand in for **Mem0**, **Honcho**, **Zep**, **Letta**, `claude-mem`, `MEMORY.md`, or any other memory solution.
+This is a log of experiments. It is **not** an agent memory and it does not stand in for **Mem0**, **Honcho**, **Zep / Graphiti**, **Letta**, **Hindsight**, **LangMem**, **Supermemory**, **Cognee**, `claude-mem`, **OpenMemory**, `MEMORY.md`, or any other memory solution.
 
 - **Core CLI (`wisemem` / `sim-mem`):** writes **only** inside its store directory (`./sim-log` or `--store`), creates that one directory and nothing above it, refuses symlinked store directories or symlinked entries inside the store, makes zero network calls, and reads only the store and the two results files you name in `measure` or `check`.
 - **No automatic hooks, servers, or migrations:** installing the package installs no hook, starts no server, and touches no existing memory or settings files.

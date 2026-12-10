@@ -7,7 +7,7 @@ description: Optional experiment log (Wise Memory / wisemem / sim-mem) for chang
 
 Use this when you are already running a test or eval to judge a change and the outcome is worth leaving for whoever meets the same problem next. That includes a change you dropped. Nothing requires an entry.
 
-This log is separate from your memory and works side by side with **Mem0**, **Honcho**, **Zep**, **Letta**, `claude-mem`, `MEMORY.md`, `AGENTS.md`, or any other memory solution. Keep using your memory, notes and instruction files exactly as before. The core CLI writes only inside its store directory (`./sim-log` or `--store`). Both `wisemem` and `sim-mem` invoke the same CLI.
+This log is separate from your memory and works side by side with **Mem0**, **Honcho**, **Zep / Graphiti**, **Letta**, **Hindsight**, **LangMem**, **Supermemory**, **Cognee**, `claude-mem`, **OpenMemory**, `MEMORY.md`, `AGENTS.md`, or any other memory solution. Keep using your memory, notes and instruction files exactly as before. The core CLI writes only inside its store directory (`./sim-log` or `--store`). Both `wisemem` and `sim-mem` invoke the same CLI.
 
 1. **Before editing a file or fixing a failing case, query what was already tried:**
 

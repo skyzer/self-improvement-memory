@@ -1,16 +1,23 @@
 # Integrations & Coexistence — Wise Memory (`wisemem`)
 
-## Works Side by Side with Mem0, Honcho, and Any Other Memory Solution
+## Works Side by Side with Mem0, Honcho, Zep, Letta, Hindsight, LangMem, Supermemory, Cognee, claude-mem, OpenMemory & Any Other Memory Solution
 
-Wise Memory is an **experiment log** for test-measured changes, not a conversational or user-fact memory layer. It stores its JSON attempt records in a single directory (`./sim-log` or `--store`), reads nothing from your memory provider, writes nothing into your memory provider, and does not replace any memory system you already run.
+Wise Memory is an **experiment log** for test-measured changes, not a conversational, graph, or user-fact memory layer. When given its own `--store` directory (default `./sim-log`; do not point `--store` at another tool's data directory), it writes only inside `--store`, does not open or modify your memory provider's storage, and does not replace any memory system you already run.
 
-| System | Primary job | How it coexists with Wise Memory |
+| Memory solution | Primary job | How it coexists with Wise Memory (`./sim-log`) |
 | --- | --- | --- |
-| **Mem0** | Stores user facts, preferences, and session memory across conversations | Keep Mem0 for user/agent recall; use Wise Memory (`./sim-log`) to track prompt/code changes, predictions, case-level diffs, and kept/dropped decisions. Neither touches the other's storage. |
-| **Honcho** | Models users, peers, sessions, and dialectical reasoning about user state | Keep Honcho for user modeling and peer context; use Wise Memory to log harness/prompt/code experiments tested against recorded conversations or eval suites. Neither touches the other's storage. |
-| **Zep / Letta / claude-mem** | Temporal knowledge graphs, self-editing agent state, coding session history | Run alongside Wise Memory with zero schema overlap. Before editing a file or retrying a fix, query `wisemem why` directly instead of searching conversation logs. |
-| **`MEMORY.md` / `AGENTS.md` / `CLAUDE.md`** | Human-curated repo rules, architecture notes, and coding instructions | When kept in its own `--store` directory (default `./sim-log`), core `wisemem` / `sim-mem` opens only `--store` and explicitly named result files. `NothingOutsideTheStoreTest` verifies every fixture file under `$HOME` remains byte-identical and no files are added outside `--store` (a filesystem diff test checks mutations, not reads). |
-| **Any custom memory DB / vector store** | RAG notes, SQLite/Postgres memory, Obsidian vaults | When given its own `--store` directory (do not point `--store` at another tool's data directory), Wise Memory coexists alongside any memory layer because its core writes stay strictly inside `--store`. |
+| **Mem0** | Extracts and recalls user, session, and agent facts & preferences | Keep Mem0 for runtime user/session memory; use Wise Memory to record prompt/code changes, predictions, case-level diffs, and kept/dropped decisions. Neither modifies the other's store. |
+| **Honcho** | User/peer modeling, session history, and dialectical user-state reasoning | Keep Honcho for peer representations and runtime user context; use Wise Memory to track engineering/prompt experiments measured against replay suites. |
+| **Zep / Graphiti** | Bi-temporal knowledge graphs tracking changing entity facts over time | Keep Zep/Graphiti for temporal domain & user facts; use Wise Memory for test-backed change history (`why` a prompt guard or retrieval edit was kept or dropped). |
+| **Letta (formerly MemGPT)** | Agent-managed core memory blocks and archival memory | Keep Letta for autonomous long-horizon agent state; use Wise Memory to verify edits to agent prompts, tools, or memory policies against regression cases. |
+| **Hindsight** | Structured memory banks, recall/reflect loops, and mental models | Keep Hindsight for durable organizational/agent recall and mental models; use Wise Memory strictly as the immutable test-measured experiment ledger alongside it. |
+| **LangMem** | Semantic, episodic, and procedural memory inside LangGraph / LangChain | Keep LangMem inside LangGraph nodes; use Wise Memory in git + CI (`wisemem check` / `action.yml`) to verify graph/prompt changes before merging. |
+| **Supermemory** | Low-latency personal/agent knowledge retrieval and context API | Keep Supermemory for fast runtime context lookup; use Wise Memory so engineers and coding agents stop retrying failed prompt/code fixes. |
+| **Cognee** | Local-first knowledge-graph memory pipelines over documents & interactions | Keep Cognee for structured document/entity graphs; use Wise Memory to log test-measured pipeline or prompt iterations in `./sim-log`. |
+| **claude-mem** | Automatic coding-session memory capture for Claude Code | Keep `claude-mem` for session continuity; use Wise Memory (`wisemem why` or opt-in `PreToolUse` hook) for exact file/case experiment outcomes without digging through chat transcripts. |
+| **OpenMemory** | Local/MCP cross-IDE developer memory server | Keep OpenMemory for cross-IDE preferences and notes; run `wisemem-mcp --read-only` beside it for exact prediction/measurement history. |
+| **`MEMORY.md` / `CLAUDE.md` / `AGENTS.md` / Cursor rules** | Human-curated repo rules, architecture notes, and coding instructions | When kept in its own `--store` directory (default `./sim-log`), core `wisemem` / `sim-mem` opens only `--store` and explicitly named result files. `NothingOutsideTheStoreTest` verifies every fixture file under `$HOME` remains byte-identical and no files are added outside `--store` (a filesystem diff test checks mutations, not reads). |
+| **Any custom vector / SQL / Obsidian memory store** | Custom RAG notes, Postgres/SQLite memory, personal vaults | When given its own `--store` directory (do not point `--store` at another tool's data directory), Wise Memory coexists alongside any memory layer because its core writes stay strictly inside `--store`. |
 
 ### Concrete Side-by-Side Patterns
 
