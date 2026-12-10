@@ -1,4 +1,4 @@
-"""``wisemem`` / ``sim-mem``: write a prediction, record what the test measured, query why and check attempts.
+"""``wisemem``: write a prediction, record what the test measured, query why, check, audit, tldr and scan repos.
 
     wisemem predict --problem <slug> --what "<the change>" --file <path> --predict <case> [--predict <case> ...]
     wisemem amend <attempt> [--problem <slug>] [--what "..."] [--file <path> ...] [--predict <case> ...]
@@ -9,9 +9,10 @@
     wisemem check <attempt> [--results <with> --baseline <without> [--format eval-json|junit]] [--fail-on-...] [--output text|markdown|json]
     wisemem audit [--reference <attempt>] [--evaluator <id>] [--output text|markdown|json]
     wisemem tldr [--file <path> ...] [--case <case> ...] [--problem <slug>] [--evaluator <id>] [--output text|markdown|json]
+    wisemem scan [--repo <path>] [--max-commits <n>] [--top <n>] [--output text|markdown|json]
 
 This code writes only inside ``--store`` (default: ``sim-log`` in the current directory).  It creates that one
-directory and nothing above it, and reads only the store and the two results files named in ``measure`` or ``check``.
+directory and nothing above it; ``scan`` is strictly read-only on ``--repo`` and writes zero files anywhere.
 """
 
 from __future__ import annotations
@@ -39,15 +40,11 @@ from .analysis import (
 )
 from .core import SimError, amend, load_attempts, measure, predict, unmeasured, view, withdraw
 from .readers import read_eval_json, read_junit
+from .scan import format_scan_markdown, format_scan_text, scan_repo
 
 
 def _program_name(prog: str | None = None) -> str:
-    if prog:
-        return prog
-    invoked = Path(sys.argv[0]).name if sys.argv else ""
-    if invoked in ("wisemem", "wisemem.exe"):
-        return "wisemem"
-    return "sim-mem"
+    return prog or "wisemem"
 
 
 def _emit(payload: dict, output: str, *, text_fn, md_fn) -> None:
@@ -59,8 +56,8 @@ def _emit(payload: dict, output: str, *, text_fn, md_fn) -> None:
         sys.stdout.write(text_fn(payload))
 
 
-def parser(prog: str = "sim-mem") -> argparse.ArgumentParser:
-    root = argparse.ArgumentParser(prog=prog, description="Wise Memory: an experiment log for changes measured by a test.")
+def parser(prog: str = "wisemem") -> argparse.ArgumentParser:
+    root = argparse.ArgumentParser(prog=prog, description="Wise Memory — Self-Improvement Memory: an experiment log for changes measured by a test.")
     root.add_argument("--version", action="version", version=f"{prog} {__version__}")
     root.add_argument("--store", type=Path, default=Path("sim-log"), help="directory of attempt files (default: ./sim-log)")
     commands = root.add_subparsers(dest="command", required=True)
@@ -127,6 +124,12 @@ def parser(prog: str = "sim-mem") -> argparse.ArgumentParser:
     brief.add_argument("--problem", default=None, help="filter to one problem slug")
     brief.add_argument("--evaluator", default=None, help="filter measured attempts to one evaluator id")
     brief.add_argument("--output", choices=("text", "markdown", "json"), default="text")
+
+    sc = commands.add_parser("scan", help="read-only Day-1 git history scan for reverts, repeat-fix hotspots, model churn and test runners")
+    sc.add_argument("--repo", type=Path, default=Path("."), help="git repository path to scan read-only (default: .)")
+    sc.add_argument("--max-commits", type=int, default=1000, help="maximum non-merge commits to inspect (default: 1000)")
+    sc.add_argument("--top", type=int, default=10, help="maximum hotspot files and recent reverts to list (default: 10)")
+    sc.add_argument("--output", choices=("text", "markdown", "json"), default="text")
     return root
 
 
@@ -227,6 +230,9 @@ def main(argv: Sequence[str] | None = None, *, prog: str | None = None) -> int:
         elif args.command == "tldr":
             report = tldr(args.store, files=args.file, cases=args.case, problem=args.problem, evaluator=args.evaluator)
             _emit(report, args.output, text_fn=format_tldr_text, md_fn=format_tldr_markdown)
+        elif args.command == "scan":
+            report = scan_repo(args.repo, max_commits=args.max_commits, top=args.top)
+            _emit(report, args.output, text_fn=format_scan_text, md_fn=format_scan_markdown)
         else:  # pragma: no cover
             raise SimError(f"unknown command: {args.command}")
     except (SimError, OSError) as error:

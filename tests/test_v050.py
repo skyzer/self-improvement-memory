@@ -15,8 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-import sim_memory as sim  # noqa: E402
-from sim_memory import cli as core_cli  # noqa: E402
+import wisemem as sim  # noqa: E402
+from wisemem import cli as core_cli  # noqa: E402
 from wisemem_agent.mcp import MCPServer  # noqa: E402
 from wisemem_cloud import converters  # noqa: E402
 from wisemem_cloud.server import ServerConfig, create_server  # noqa: E402

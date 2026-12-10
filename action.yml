@@ -1,5 +1,5 @@
 name: "Wise Memory Check"
-description: "Read-only check of a Wise Memory (sim-mem) experiment attempt with policy gates and GitHub step summary output."
+description: "Read-only check of a Wise Memory (wisemem) experiment attempt with policy gates and GitHub step summary output."
 
 inputs:
   store:

@@ -1,6 +1,6 @@
 """Opt-in Phase 2 companion for Wise Memory: coding-agent hooks, stdio MCP server, sync client and upgrade workbench.
 
-This package sits cleanly outside ``sim_memory`` so core ``wisemem`` / ``sim-mem``
+This package sits cleanly outside ``wisemem`` so core ``wisemem``
 remains strictly bounded to ``--store`` with zero network or hook side effects.
 """
 

@@ -1,4 +1,4 @@
-"""Wise Memory (``wisemem`` / ``sim-mem``): an experiment log for changes measured by a test (after arXiv:2611.18856)."""
+"""Wise Memory — Self-Improvement Memory (``wisemem``): an experiment log for changes measured by a test (after arXiv:2611.18856)."""
 
 from .analysis import (
     AUDIT_SCHEMA,
@@ -34,8 +34,10 @@ from .core import (
     withdraw,
 )
 from .readers import EVAL_SCHEMA, read_eval_json, read_junit
+from .scan import SCAN_SCHEMA, format_scan_markdown, format_scan_text, scan_repo
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
+WisememError = SimError
 __all__ = [
     "AUDIT_SCHEMA",
     "CHECK_GATES",
@@ -43,9 +45,11 @@ __all__ = [
     "ConflictError",
     "EVAL_SCHEMA",
     "MAX_ATTEMPT_BYTES",
+    "SCAN_SCHEMA",
     "SimError",
     "TLDR_SCHEMA",
     "WHY_SCHEMA",
+    "WisememError",
     "amend",
     "attempt_sha256",
     "audit",
@@ -54,6 +58,8 @@ __all__ = [
     "format_audit_text",
     "format_check_markdown",
     "format_check_text",
+    "format_scan_markdown",
+    "format_scan_text",
     "format_tldr_markdown",
     "format_tldr_text",
     "format_why_markdown",
@@ -64,6 +70,7 @@ __all__ = [
     "predict",
     "read_eval_json",
     "read_junit",
+    "scan_repo",
     "tldr",
     "validate_attempt",
     "view",

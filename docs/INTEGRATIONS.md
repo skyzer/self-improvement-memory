@@ -16,7 +16,7 @@ Wise Memory is an **experiment log** for test-measured changes, not a conversati
 | **Cognee** | Local-first knowledge-graph memory pipelines over documents & interactions | Keep Cognee for structured document/entity graphs; use Wise Memory to log test-measured pipeline or prompt iterations in `./sim-log`. |
 | **claude-mem** | Automatic coding-session memory capture for Claude Code | Keep `claude-mem` for session continuity; use Wise Memory (`wisemem why` or opt-in `PreToolUse` hook) for exact file/case experiment outcomes without digging through chat transcripts. |
 | **OpenMemory** | Local/MCP cross-IDE developer memory server | Keep OpenMemory for cross-IDE preferences and notes; run `wisemem-mcp --read-only` beside it for exact prediction/measurement history. |
-| **`MEMORY.md` / `CLAUDE.md` / `AGENTS.md` / Cursor rules** | Human-curated repo rules, architecture notes, and coding instructions | When kept in its own `--store` directory (default `./sim-log`), core `wisemem` / `sim-mem` opens only `--store` and explicitly named result files. `NothingOutsideTheStoreTest` verifies every fixture file under `$HOME` remains byte-identical and no files are added outside `--store` (a filesystem diff test checks mutations, not reads). |
+| **`MEMORY.md` / `CLAUDE.md` / `AGENTS.md` / Cursor rules** | Human-curated repo rules, architecture notes, and coding instructions | When kept in its own `--store` directory (default `./sim-log`), core `wisemem` writes only inside `--store` (and `wisemem scan` is strictly read-only on `--repo`). `NothingOutsideTheStoreTest` verifies every fixture file under `$HOME` remains byte-identical and no files are added outside `--store` (a filesystem diff test checks mutations, not reads). |
 | **Any custom vector / SQL / Obsidian memory store** | Custom RAG notes, Postgres/SQLite memory, personal vaults | When given its own `--store` directory (do not point `--store` at another tool's data directory), Wise Memory coexists alongside any memory layer because its core writes stay strictly inside `--store`. |
 
 ### Concrete Side-by-Side Patterns
@@ -26,7 +26,7 @@ Wise Memory is an **experiment log** for test-measured changes, not a conversati
 ```python
 from pathlib import Path
 from mem0 import Memory
-from sim_memory import why
+from wisemem import why
 
 # 1. Mem0 handles runtime user/session memory as usual.
 memory = Memory()
@@ -52,11 +52,11 @@ prior = why(Path("sim-log"), files=["prompts/billing.md"])
 
 ## Opt-In Companion Authority Matrix
 
-The core CLI (`wisemem` / `sim-mem`) writes **only** inside `--store` and makes no network calls. The v0.4.0 companion entry points are strictly opt-in and each has explicit boundaries:
+The core CLI (`wisemem`) writes **only** inside `--store` (with `wisemem scan` strictly read-only on `--repo`) and makes no network calls. Companion entry points are strictly opt-in and each has explicit boundaries:
 
 | Entry point | Store access | Other filesystem access | Network |
 | --- | --- | --- | --- |
-| `wisemem` / `sim-mem` (core) | Read/write strictly inside `--store` | Reads only explicitly named `--results` / `--baseline` files | None |
+| `wisemem` (core) | Read/write strictly inside `--store` | Reads only explicitly named `--results` / `--baseline` files (and `scan` reads git history/manifests in `--repo` read-only) | None |
 | `wisemem-agent pre-edit` | Read-only on `--store` | Reads stdin JSON only; ignores paths outside `--repo-root` | None |
 | `wisemem-agent hook-config` | None | Stdout only by default; writes ONLY to `--write <path>` when explicitly passed | None |
 | `wisemem-agent sync` | Read + transactional `import_attempt` inside `--store` | None | HTTPS client to `--remote` (HTTP on loopback only unless `--allow-insecure-http`) |
@@ -122,8 +122,9 @@ Because eval platforms evolve export schemas across plans and versions, `wisemem
 Every conversion:
 - Refuses duplicate JSON keys, duplicate case names, duplicate CSV headers, `NaN`/`Infinity`, booleans in score fields, and missing/null/unknown statuses.
 - Records the SHA-256 of the raw input file as `source_sha256` and marks CLI-supplied `benchmark`, `revision`, `instrument`, and `labels` entries in `stated_by_author`.
-- Validates the written output file through `sim_memory.readers._eval_document` before succeeding.
-- Pass `--measured-at YYYY-MM-DDTHH:MM:SSZ` from the original eval run whenever available; if omitted, `sim_memory` falls back to the converted file's mtime (conversion time, not original run time).
+- Supports `case-map`, `rows`, `csv`, `go-test` (`go test -json` NDJSON, including `-count=N` flaky share details), and `node-test` (`node --test --test-reporter=tap`).
+- Validates the exact staged bytes through `wisemem.readers._parse_eval_document_bytes` before atomic replacement.
+- Pass `--measured-at YYYY-MM-DDTHH:MM:SSZ` from the original eval run whenever available; if omitted, `wisemem` falls back to the converted file's mtime (conversion time, not original run time).
 
 ### Recipe Examples (Adapt Field Names to Your Export)
 

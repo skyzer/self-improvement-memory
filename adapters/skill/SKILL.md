@@ -1,13 +1,13 @@
 ---
 name: self-improvement-memory
-description: Optional experiment log (Wise Memory / wisemem / sim-mem) for changes judged by a test. Query earlier attempts by file or case before editing, write down what the change should fix before running tests, record what the test measured and whether you kept or dropped it, and run read-only checks or audits. Not an agent memory, and changes nothing about how you use yours.
+description: Optional experiment log (Wise Memory — Self-Improvement Memory / wisemem) for changes judged by a test. Query earlier attempts by file or case before editing, write down what the change should fix before running tests, record what the test measured and whether you kept or dropped it, and run read-only checks, audits, tldr summaries or Day-1 git scans. Not an agent memory, and changes nothing about how you use yours.
 ---
 
-# Wise Memory (`wisemem` / `sim-mem`) — Experiment log for test-measured changes
+# Wise Memory — Self-Improvement Memory (`wisemem`)
 
 Use this when you are already running a test or eval to judge a change and the outcome is worth leaving for whoever meets the same problem next. That includes a change you dropped. Nothing requires an entry.
 
-This log is separate from your memory and works side by side with **Mem0**, **Honcho**, **Zep / Graphiti**, **Letta**, **Hindsight**, **LangMem**, **Supermemory**, **Cognee**, `claude-mem`, **OpenMemory**, `MEMORY.md`, `AGENTS.md`, or any other memory solution. Keep using your memory, notes and instruction files exactly as before. The core CLI writes only inside its store directory (`./sim-log` or `--store`). Both `wisemem` and `sim-mem` invoke the same CLI.
+This log is separate from your memory and works side by side with **Mem0**, **Honcho**, **Zep / Graphiti**, **Letta**, **Hindsight**, **LangMem**, **Supermemory**, **Cognee**, `claude-mem`, **OpenMemory**, `MEMORY.md`, `AGENTS.md`, or any other memory solution. Keep using your memory, notes and instruction files exactly as before. The core CLI writes only inside its store directory (`./sim-log` or `--store`), and `wisemem scan` is strictly read-only on `--repo` (writing zero files).
 
 1. **Before editing a file or fixing a failing case, query what was already tried:**
 

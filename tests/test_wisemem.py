@@ -20,8 +20,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-import sim_memory as sim  # noqa: E402
-from sim_memory import cli  # noqa: E402
+import wisemem as sim  # noqa: E402
+from wisemem import cli  # noqa: E402
 
 BEFORE = {"case_01:guard": "fail", "case_01:latency": "pass", "case_02:guard": "pass", "case_02:language": "skip"}
 INSTRUMENT = {"manifest_sha256": "a" * 64, "harness_sha256": "b" * 64}
@@ -380,7 +380,7 @@ class LogTest(unittest.TestCase):
         self.assertIn("(no attempts)", sim.view(self.tmp / "no-such-store"))
 
     def test_an_attempt_id_that_exists_is_not_overwritten(self) -> None:
-        with mock.patch("sim_memory.core.uuid.uuid4", return_value=mock.Mock(hex="0" * 32)):
+        with mock.patch("wisemem.core.uuid.uuid4", return_value=mock.Mock(hex="0" * 32)):
             first = self.predict("case_01:guard")
             before = self.stored()
             with self.assertRaisesRegex(sim.SimError, f"an attempt {first} already exists and is not overwritten"):
@@ -581,7 +581,7 @@ class LogTest(unittest.TestCase):
         self.assertIn("predicted to fix (1): case_01:guard", run("amend", attempt, "--predict", "case_01:guard")[1])
         self.assertIn(f"- {attempt}: Wait for sustained silence", run("view")[1])
         code, _, errors = run("measure", "2026-01-01-00000000", "--results", "missing.json", "--baseline", "missing.json", "--kept")
-        self.assertEqual((code, errors), (2, f"sim-mem: no attempt 2026-01-01-00000000 in {self.store}\n"))
+        self.assertEqual((code, errors), (2, f"wisemem: no attempt 2026-01-01-00000000 in {self.store}\n"))
         after, before = self.document("after", BEFORE | {"case_01:guard": "pass"}), self.document("before", BEFORE)
         code, _, errors = run("measure", attempt, "--results", str(after), "--baseline", str(before), "--kept", "--revision", "abc")
         self.assertEqual(code, 2)
@@ -596,7 +596,7 @@ class LogTest(unittest.TestCase):
         self.assertNotIn(typo, run("view")[1])
         with contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit):
             cli.main(["--version"])
-        self.assertEqual(out.getvalue(), f"sim-mem {sim.__version__}\n")
+        self.assertEqual(out.getvalue(), f"wisemem {sim.__version__}\n")
 
 
 class NothingOutsideTheStoreTest(unittest.TestCase):
@@ -637,6 +637,12 @@ class NothingOutsideTheStoreTest(unittest.TestCase):
         self.inputs = self.home / "inputs"
         self.inputs.mkdir()
         (self.home / "tmp").mkdir()
+        self.git_repo = self.home / "scan-repo"
+        self.git_repo.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=self.git_repo, check=True)
+        (self.git_repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+        subprocess.run(["git", "add", "app.py"], cwd=self.git_repo, check=True)
+        subprocess.run(["git", "-c", "user.email=t@e", "-c", "user.name=T", "commit", "-q", "-m", "init"], cwd=self.git_repo, check=True)
         for name, cases in {"before": BEFORE, "after": BEFORE | {"case_01:guard": "pass"}}.items():
             (self.inputs / f"{name}.json").write_text(json.dumps(
                 {"schema": sim.EVAL_SCHEMA, "evaluator_id": "fixture-eval", "benchmark_id": "fixture-pack", "cases": cases}), encoding="utf-8")
@@ -653,7 +659,7 @@ class NothingOutsideTheStoreTest(unittest.TestCase):
                        "XDG_DATA_HOME": str(self.home / ".local/share"), "PYTHONPATH": str(ROOT / "src"),
                        "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(self.home / "tmp"), "PATH": os.environ.get("PATH", "")}
         prefix = ["--store", str(store)] if store is not None else []
-        return subprocess.run([sys.executable, "-m", "sim_memory.cli", *prefix, *arguments], cwd=self.project,
+        return subprocess.run([sys.executable, "-m", "wisemem.cli", *prefix, *arguments], cwd=self.project,
                               env=environment, capture_output=True, text=True)
 
     def every_command(self, store: Path | None) -> list[str]:
@@ -685,6 +691,7 @@ class NothingOutsideTheStoreTest(unittest.TestCase):
         run(0, "tldr", "--output", "text")
         run(0, "tldr", "--problem", "hangup-during-pause", "--output", "markdown")
         run(0, "tldr", "--output", "json")
+        run(0, "scan", "--repo", str(self.git_repo), "--output", "json")
         # ... and the refusals
         run(2, "predict", "--problem", "Not A Slug", "--what", "see ~/.claude/settings.json", "--predict", "case_01:guard")
         run(0, "predict", "--problem", "hangup-during-pause", "--what", "see ~/.claude/settings.json", "--predict", "case_01:guard")
@@ -702,6 +709,7 @@ class NothingOutsideTheStoreTest(unittest.TestCase):
         run(2, "why")
         run(2, "audit", "--reference", fourth)
         run(2, "tldr", "--problem", "Not A Slug")
+        run(2, "scan", "--repo", str(self.project))
         return ran
 
     def test_every_command_leaves_memory_and_settings_byte_identical_and_writes_only_in_the_store(self) -> None:

@@ -6,7 +6,7 @@ Replicates author-supplied attempt records between a local ``--store`` and a
   ``--allow-insecure-http`` is explicitly passed.
 - Disables HTTP redirects so bearer tokens cannot leak across origins or
   downgrade from HTTPS to HTTP.
-- Uses ``sim_memory.import_attempt`` locally and conditional ``ETag`` /
+- Uses ``wisemem.import_attempt`` locally and conditional ``ETag`` /
   ``If-Match`` / ``If-None-Match`` PUTs remotely.
 - Upgrades unmeasured -> measured ONLY when every prediction field matches
   identically; never overwrites divergent amendments or measured attempts.
@@ -25,8 +25,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Mapping
 
-from sim_memory import __version__
-from sim_memory.core import (
+from wisemem import __version__
+from wisemem.core import (
     ConflictError,
     MAX_ATTEMPT_BYTES,
     SimError,

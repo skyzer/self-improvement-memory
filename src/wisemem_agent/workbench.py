@@ -1,6 +1,6 @@
 """Model-Upgrade Workbench (``sim.upgrade_plan.v1``).
 
-Builds a read-only re-verification checklist from ``sim_memory.audit`` against an
+Builds a read-only re-verification checklist from ``wisemem.audit`` against an
 explicit measured ``--reference`` attempt, without claiming differing attempts
 are stale or automatically safe to prune.
 """
@@ -11,8 +11,8 @@ import shlex
 from pathlib import Path
 from typing import Any, Mapping
 
-from sim_memory.analysis import _bound_markdown, _format_diff_text, _md_code, _md_escape, audit
-from sim_memory.core import SimError
+from wisemem.analysis import _bound_markdown, _format_diff_text, _md_code, _md_escape, audit
+from wisemem.core import SimError
 
 UPGRADE_PLAN_SCHEMA = "sim.upgrade_plan.v1"
 

@@ -24,8 +24,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-import sim_memory as sim  # noqa: E402
-from sim_memory import cli as core_cli  # noqa: E402
+import wisemem as sim  # noqa: E402
+from wisemem import cli as core_cli  # noqa: E402
 from wisemem_agent import cli as agent_cli  # noqa: E402
 from wisemem_agent.hooks import build_hook_config, format_claude_hook_output, pre_edit, write_hook_config  # noqa: E402
 from wisemem_agent.mcp import MAX_FRAME_BYTES, MCPServer  # noqa: E402
@@ -757,7 +757,7 @@ class ConvertersTest(BaseV040Test):
         self.assertEqual(doc_rows["cases"]["case_01:guard"], "pass")
         self.assertEqual(doc_rows["cases"]["case_02:language"], "fail")
 
-        # Converted baseline & candidate pass directly into sim_memory.read_eval_json + measure!
+        # Converted baseline & candidate pass directly into wisemem.read_eval_json + measure!
         att = sim.predict(self.store, problem="conv-test", what="Converted run", files=["src/a.py"], predicted=["case_01:guard"])
         reading = sim.read_eval_json(rows_out, cm_out)
         measured = sim.measure(self.store, att["id"], reading=reading, kept=True)
@@ -1287,7 +1287,7 @@ class EntrypointSmokeTest(unittest.TestCase):
     def test_all_modules_run_version_cleanly(self) -> None:
         env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
         for mod, expected in (
-            ("sim_memory.cli", sim.__version__),
+            ("wisemem.cli", sim.__version__),
             ("wisemem_agent.cli", f"wisemem-agent {sim.__version__}"),
             ("wisemem_agent.mcp", f"wisemem-mcp {sim.__version__}"),
             ("wisemem_cloud.server", f"wisemem-server {sim.__version__}"),

@@ -12,7 +12,7 @@ Security & operational guarantees:
   query limits, bounded worker concurrency semaphore, per-socket timeouts,
   strict security headers (``CSP``, ``X-Frame-Options: DENY``, ``nosniff``,
   ``no-store``), and zero CORS.
-- Sync replicates author-supplied attempt records via ``sim_memory.import_attempt``
+- Sync replicates author-supplied attempt records via ``wisemem.import_attempt``
   with conditional ``ETag`` / ``If-Match`` / ``If-None-Match`` headers; never
   places server temp or lock files inside the attempt store.
 - ``POST /v1/webhook/github`` authenticates strictly via HMAC-SHA256
@@ -49,9 +49,9 @@ try:
 except ImportError:  # pragma: no cover
     fcntl = None  # type: ignore[assignment]
 
-from sim_memory import __version__
-from sim_memory.analysis import audit, check_attempt, format_why_markdown, tldr, why
-from sim_memory.core import ConflictError, ID_RE, MAX_ATTEMPT_BYTES, SimError, attempt_sha256, import_attempt, load_attempts
+from wisemem import __version__
+from wisemem.analysis import audit, check_attempt, format_why_markdown, tldr, why
+from wisemem.core import ConflictError, ID_RE, MAX_ATTEMPT_BYTES, SimError, attempt_sha256, import_attempt, load_attempts
 
 _LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
 _WILDCARD_HOSTS = {"0.0.0.0", "::"}

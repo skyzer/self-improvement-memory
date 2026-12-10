@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0
+
+Completes the clean brand/package rename to **`wisemem`** (*Wise Memory — Self-Improvement Memory*), adds Day-1 read-only git risk & test-runner scanning (`wisemem scan`), adds `go-test` and `node-test` converters to `wisemem-convert`, and expands the empirical benchmark suite with real historical reverted PRs from **OpenClaw**, **FastAPI**, **Pydantic**, and **HTTPX** plus Day-1 scans across **10 real repos** (including **Skysay** and **Unigox**).
+
+### Changed
+
+- **Clean rename to `wisemem`:** `pyproject.toml` package name is now `wisemem`, core module moved from `src/sim_memory` to `src/wisemem` (exporting `WisememError = SimError`), and the legacy `sim-mem` CLI alias was removed so users see one canonical CLI (`wisemem` + opt-in companions `wisemem-agent`, `wisemem-mcp`, `wisemem-convert`, `wisemem-server`). Existing `sim.attempt.v1`, `sim.eval_result.v2`, and `./sim-log` store files remain 100% readable without migration.
+
+### Added
+
+- **Day-1 read-only `wisemem scan` (`sim.scan.v1`):** inspects non-merge git commit history inside a standalone repository root `--repo` (writing zero files anywhere; rejecting linked `.git` files, external object alternates, and `[include]` config blocks; isolating Git with `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=os.devnull`, `GIT_NO_LAZY_FETCH=1`, per-scheme `protocol.*.allow=never`, stripped `GIT_*` env vars, and `GIT_CEILING_DIRECTORIES` so it never reads external metadata/config, climbs into parent directories, or triggers lazy network fetches; verified by `NothingOutsideTheStoreTest` and `tests/test_v060.py`) to surface revert/rollback commits, repeat-fix hotspot files, model/prompt-churn commits, detected test runners (`pytest`, `unittest`, `vitest`, `jest`, `go-test`, `node-test`), and tailored next-step setup commands.
+- **Built-in `go-test` and `node-test` converters in `wisemem-convert`:** converts `go test -json` NDJSON (including `-count=N` flaky share details and package-level failures) and `node --test --test-reporter=tap` TAP v13/v14 (nested `# Subtest:` leaf resolution, YAML diagnostic filtering, `# SKIP`/`# TODO`, `Bail out!` refusal) directly into validated `sim.eval_result.v2` documents.
+- **Real Open-Source & Production Repo Benchmarks:** [`benchmarks/run_real_oss_bench.py`](benchmarks/run_real_oss_bench.py), saved JSON results [`2026-12-10-real-oss-16-trials.json`](benchmarks/results/2026-12-10-real-oss-16-trials.json), [`2026-12-10-wisemem-scan-10-repos.json`](benchmarks/results/2026-12-10-wisemem-scan-10-repos.json), and expanded [`docs/BENCHMARK.md`](docs/BENCHMARK.md).
+
 ## 0.5.0
 
 Adds optional run-level metrics (`cost_usd`, `tokens`, `latency_ms`, etc.), baseline `before_counts`, the laconic before/after `%` summary command `wisemem tldr` (`sim.tldr.v1`), and an open, reproducible 70-trial live coding-agent benchmark (`benchmarks/run_live_bench.py`, `docs/BENCHMARK.md`). Existing pre-0.5.0 `sim.attempt.v1` stores stay readable; `sim.eval_result.v2` now reserves `comparison.rule: "sim-default"` for the log's built-in comparison rule.

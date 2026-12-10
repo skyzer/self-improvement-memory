@@ -1,41 +1,64 @@
-# Wise Memory (`wisemem` / `sim-mem`)
+# Wise Memory — Self-Improvement Memory (`wisemem`)
 
 **An experiment log for changes that are measured by a test.** Before you run the test, you write down which cases your change should fix. After the run, the log computes what was fixed, missed and regressed against a baseline run, and records whether you kept or dropped the change. A dropped attempt stays in the log, so the next person (or agent) can query what was already tried on the same file, case or problem before starting over.
 
-The shape follows the memory of attempted edits in [arXiv:2611.18856](https://arxiv.org/abs/2611.18856). It is one zero-dependency Python 3.11+ package (`self-improvement-memory`) exposing the core CLI (`wisemem` / `sim-mem`) plus opt-in companion tools for coding-agent hooks, MCP, eval conversion, model-upgrade planning, and self-hosted team sync.
+The shape follows the memory of attempted edits in [arXiv:2611.18856](https://arxiv.org/abs/2611.18856). It is one zero-dependency Python 3.11+ package (`wisemem`) exposing the core CLI (`wisemem`) plus opt-in companion tools for coding-agent hooks (`wisemem-agent`), confined MCP (`wisemem-mcp`), eval & test-runner converters (`wisemem-convert`), model-upgrade planning (`wisemem-agent upgrade-plan`), and self-hosted team sync (`wisemem-server`).
+
+## What You Get on Minute 1 (`wisemem scan`)
+
+Run one read-only command right after installing — **zero files written, zero existing memory touched**:
+
+```bash
+pip install -e .
+wisemem scan
+```
+
+In ~2 seconds on any existing git repository, `wisemem scan` prints:
+1. **Your repo's revert & repeat-fix hotspots** (git history signals — clearly labelled as heuristics, not measured evals) showing which files have already been fixed or reverted repeatedly.
+2. **Model-ID & prompt-churn commits** showing where model upgrades and prompt tweaks have accumulated.
+3. **Auto-detected test runners** (`pytest`, `vitest`, `jest`, `go test`, `node --test`) and the exact 1-line command to attach Wise Memory + opt-in pre-edit hooks.
+
+From your first recorded edit onward, Wise Memory solves three concrete failures:
+- **Model switching & upgrades:** `wisemem audit --reference <id>` and `wisemem-agent upgrade-plan` flag every kept workaround verified only under an older model/setting and generate your re-verification checklist.
+- **Pre-existing red tests vs. new regressions:** `wisemem measure` and `wisemem check --fail-on-regression` separate new regressions from already-red tests automatically (stopping sessions from wasting turns rediscovering "12 pre-existing failures").
+- **Repeat failed fixes across sessions:** dropped attempts stay in `./sim-log` so `wisemem why` and `wisemem-agent pre-edit` warn agents *before* they edit a file.
 
 ## Works Alongside Mem0, Honcho, Zep, Letta, Hindsight, LangMem, Supermemory, Cognee, claude-mem, OpenMemory & Any Other Memory Solution
 
 Wise Memory is **not** a replacement for agent memory — it is the **missing experiment-and-decision layer** that sits cleanly beside whatever memory stack you already use:
 
 - **Coexists beside Mem0, Honcho, Zep (Graphiti), Letta (MemGPT), Hindsight, LangMem, Supermemory, Cognee, `claude-mem`, OpenMemory, `MEMORY.md` / `CLAUDE.md` / `AGENTS.md`, and custom memory stores** when given its own `--store` directory (default `./sim-log`; do not point `--store` at another tool's data directory).
-- Core `wisemem` / `sim-mem` writes only inside `--store` and reads only `--store` plus the result files you explicitly pass — it does not open or modify another memory system's database or instruction files.
+- Core `wisemem` writes only inside `--store` (and `wisemem scan` is strictly read-only on `--repo`, writing zero files) — it does not open or modify another memory system's database or instruction files.
 - Keeps your memory layer focused on *what happened* (user facts, preferences, peer models, knowledge graphs, session notes), while Wise Memory answers *what changes were tried, what actually fixed or regressed vs. predicted, and why they were kept or dropped*.
 
 | Layer | Examples | Question it answers |
 | --- | --- | --- |
 | **Memory** | `Mem0`, `Honcho`, `Zep` / `Graphiti`, `Letta` (MemGPT), `Hindsight`, `LangMem`, `Supermemory`, `Cognee`, `claude-mem`, `OpenMemory`, `MEMORY.md` / `CLAUDE.md` / `AGENTS.md` | *What happened?* (user facts, peer models, temporal graphs, preferences, session notes) |
-| **Evals & Tests** | `pytest`, `Jest`, `Vitest`, `Promptfoo`, `DeepEval`, `Agnost AI`, `Braintrust`, `Langfuse`, `LangSmith` | *Did it pass right now?* (point-in-time pass/fail scoreboard) |
-| **Wise Memory** | `wisemem` / `sim-mem` | *What was tried, did it fix what we predicted, what regressed, and why was it kept or dropped?* |
+| **Evals & Tests** | `pytest`, `Jest`, `Vitest`, `go test`, `node --test`, `Promptfoo`, `DeepEval`, `Agnost AI`, `Braintrust`, `Langfuse`, `LangSmith` | *Did it pass right now?* (point-in-time pass/fail scoreboard) |
+| **Wise Memory** | `wisemem` | *What was tried, did it fix what we predicted, what regressed, and why was it kept or dropped?* |
 
 See [`docs/EXPLAINER.md`](docs/EXPLAINER.md) for full scenarios and [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md) for side-by-side coexistence across all 10+ memory ecosystems, coding agents, and eval platforms.
 
-## Before vs. After Wise Memory (70 Live Agent Runs)
+## Before vs. After Wise Memory (86 Live Agent Trials + 10 Real Repos)
 
-Measured across **70 isolated `codex exec` runs** (`gpt-6.1-terra`, `effort=low`; runner & per-trial summary JSON in [`benchmarks/run_live_bench.py`](benchmarks/run_live_bench.py) and [`docs/BENCHMARK.md`](docs/BENCHMARK.md)). The briefing arm injects `wisemem_agent.hooks.pre_edit(...)` output (including curated prior `dropped_note` summaries describing the held-out constraint) into the initial prompt — a simulated briefing delivery, not a live `PreToolUse` hook timing test.
+Measured across **86 isolated `codex exec` runs** (`gpt-6.1-terra`): **16 trials on 4 real public open-source repos** (>547k combined stars: **OpenClaw**, **FastAPI**, **Pydantic**, **HTTPX** — replaying actual historical reverted PRs with Vitest `--reporter=json` / `pytest`) + **70 trials on 10 Python fixtures**, plus Day-1 `wisemem scan` across **10 real repos** (OpenClaw, FastAPI, Pydantic, HTTPX, **Skysay**, and 5 **Unigox** production services). Runners & saved JSON live in [`benchmarks/`](benchmarks/) and [`docs/BENCHMARK.md`](docs/BENCHMARK.md).
 
 **What hurt or didn't help:**
 
-- **Forcing a manual `wisemem why` shell command when all tests are already local** → **+23% total tokens**, **+80% shell calls**, **0pp pass-rate gain**
-- **Briefing on textbook CS fixtures (`html.escape`, `parse_qsl`) with a held-out suite** → **100% → 100% (0pp)**, **+7.5% total tokens** (baseline already passed 10/10)
-- **Git + `MEMORY.md` alone on proprietary held-out CI fixtures** → **40% pass CI**, **60% fail the tracked regression test**, **20% pass with ≤1 `unittest` command**
+- **Forcing a manual `wisemem why` shell lookup when all tests are already local** (70-trial bench) → **+23.0% total tokens**, **+80.0% shell calls**, **90% → 80% single-test-run pass**
+- **Briefing on textbook CS tasks or well-known public Python OSS issues where the model already passes 100%** → **0pp pass-rate gain** (**+7.5% tokens** on textbook fixtures; **+4.5% tokens** on `fastapi/fastapi#13314`)
+- **Prompt briefing alone without a CI gate on OpenClaw (`#213381`, 396k★)** → improved all-trial selected target+regression pass **0/2 (0%, incl. 1 timeout) → 1/2 (50%)** (evaluated-only: `0/1 → 1/2`), **yet 1 of 2 briefed trials still broke `src/templates/bundled-plugin.preflight.test.ts`** — showing why deterministic CI gating (`wisemem check --fail-on-regression`) still matters
+- **Git + `MEMORY.md` alone on proprietary held-out CI rules** → **40% pass CI**, **60% fail the tracked regression test**, **20% pass with ≤1 `unittest` command**
 
 **What worked:**
 
-- **Initial-prompt `pre-edit` briefing (curated failure notes) on proprietary held-out CI fixtures** → **40% → 100% pass (+60pp)**, **60% → 0% tracked regression-test failures**, **20% → 90% single-test-run passes**, **-20% total tokens**, **-33% shell calls**
-- **Same initial-prompt briefing when all tests are local** → **90% → 100% single-test-run passes (+10pp)**, **-23% shell calls**, **-11% output tokens**, **-10% wall time**
+- **Real OpenClaw (`openclaw/openclaw#213381`, 396k★) selected target+regression replay** → **0/2 (0%, incl. 1 timeout) → 1/2 (50%) all-trial pass** (`0/1 → 1/2` evaluated-only), **50% → 100% target pass**, **50% → 0% timeouts**, **-44.4% shell calls (`18 → 10`)**, **-24.2% total tokens (`1.26M → 955k`)**, **-15.5% wall time** (overall across all 16 real-OSS trials: **6/8 (75.0%) → 7/8 (87.5%) all-trial pass**, **6/7 (85.7%) → 7/8 (87.5%) evaluated-only**, **87.5% → 100% target pass**, **-4.7% shell calls**)
+- **Pre-edit briefing (curated failure notes) on proprietary held-out CI rules** (70-trial Track 3) → **40% → 100% pass (+60pp)**, **60% → 0% tracked regression-test failures**, **20% → 90% single-test-run passes**, **-19.7% total tokens**, **-33.3% shell calls**, **-9.2% wall time**
+- **Pre-edit briefing on local full test suites** (70-trial Track 1) → **90% → 100% single-test-run passes (+10pp)**, **-23.3% shell calls**, **-11.4% output tokens**, **-9.5% total tokens**, **-10.2% wall time**
+- **Real public Python OSS token savings on Pydantic (`#13890`, 30k★) & HTTPX (`#2523`, 16k★)** → **-9.1% total tokens** on Pydantic and **-2.2% total tokens** on HTTPX (both 100% pass)
+- **Day-1 `wisemem scan` across 10 real repos** ([saved JSON](benchmarks/results/2026-12-10-wisemem-scan-10-repos.json)) → immediately flagged `pydantic/type_adapter.py` as Pydantic's #1 hotspot (3 reverts — exact file of `#13890`), `httpx/_utils.py` as HTTPX's #1 hotspot (exact file of `#2523`), **8 reverts / 1,520 fix commits / 125 model-prompt commits** in OpenClaw's latest 2,000 non-merge commits, **24 reverts / 377 fixes / 157 model-prompt commits** in **Skysay** (`pytest`), and **41 reverts / 2,436 fixes / 55 model-prompt commits** across 5 **Unigox** production repos (auto-detecting `node-test`, `go-test`, `vitest`, and `jest`)
 
-Summarize your own store in this exact format with `wisemem tldr`. See [`docs/BENCHMARK.md`](docs/BENCHMARK.md) for full tables, metric definitions, and limitations.
+Summarize your own store in this exact format with `wisemem tldr`. See [`docs/BENCHMARK.md`](docs/BENCHMARK.md) for every SHA, full per-repo tables, metric definitions, and honest limitations.
 
 ## What it changes
 
@@ -72,7 +95,7 @@ It does not fit a change with no repeatable test, or a single number such as lat
 
 This is a log of experiments. It is **not** an agent memory and it does not stand in for **Mem0**, **Honcho**, **Zep / Graphiti**, **Letta**, **Hindsight**, **LangMem**, **Supermemory**, **Cognee**, `claude-mem`, **OpenMemory**, `MEMORY.md`, or any other memory solution.
 
-- **Core CLI (`wisemem` / `sim-mem`):** writes **only** inside its store directory (`./sim-log` or `--store`), creates that one directory and nothing above it, refuses symlinked store directories or symlinked entries inside the store, makes zero network calls, and reads only the store and the two results files you name in `measure` or `check`.
+- **Core CLI (`wisemem`):** writes **only** inside its store directory (`./sim-log` or `--store`), creates that one directory and nothing above it, refuses symlinked store directories or symlinked entries inside the store, makes zero network calls, and reads only the store and the two results files you name in `measure` or `check` (plus read-only git/manifest inspection inside a standalone git repository root when you explicitly run `wisemem scan`, rejecting `.git` files/alternates/config includes and isolating Git from global/system config, parent directories, and network/lazy fetches).
 - **No automatic hooks, servers, or migrations:** installing the package installs no hook, starts no server, and touches no existing memory or settings files.
 - **Opt-in companion tools (`v0.4.0`):** `wisemem-agent`, `wisemem-mcp`, `wisemem-convert`, `wisemem-server`, and the read-only GitHub Action (`action.yml`) are strictly opt-in and only perform the explicit actions you invoke (see the authority matrix in [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md)).
 
@@ -84,9 +107,8 @@ Requires Python 3.11 or newer.
 
 ```bash
 pip install -e .
+wisemem scan  # Day-1 read-only git risk & runner scan (writes nothing)
 ```
-
-Both `wisemem` and `sim-mem` are installed and run the same CLI.
 
 **1. Before editing, check what was already recorded for that file or case.**
 
@@ -211,6 +233,15 @@ audit with: wisemem audit
 - Splits measured attempts honestly into **What hurt or didn't help** (dropped attempts, kept attempts with regressions, or kept attempts with 0 predicted fixes) and **What worked** (kept attempts with `>= 1` predicted fix and `0` regressions).
 - Computes exact `before% -> after% (±pp)` pass-rate deltas whenever `before_counts` is recorded (all v0.5.0+ measurements; legacy pre-0.5.0 attempts without `before_counts` show `after% pass` conservatively without guessing) plus `%` deltas for any optional run `metrics` (`cost_usd`, `tokens`, `latency_ms`, etc.) present in both baseline and candidate `sim.eval_result.v2` files.
 
+### `scan` — Day-1 read-only git risk & runner scan (`sim.scan.v1`)
+
+```bash
+wisemem scan [--repo .] [--max-commits 1000] [--top 10] [--output text|markdown|json]
+```
+
+- Strictly read-only: writes zero files anywhere (does not create `./sim-log`), makes zero network calls, and never opens `MEMORY.md`, `CLAUDE.md`, `AGENTS.md`, or `$HOME`.
+- Inspects non-merge git commit history inside `--repo` for reverts/rollbacks, repeat-fix file hotspots (excluding lockfiles), and model/prompt-churn commits, detects installed test runners (`pytest`, `unittest`, `vitest`, `jest`, `go-test`, `node-test`), and prints tailored copy-paste setup steps. Explicitly labelled as git history heuristics, never measured evaluations.
+
 ### GitHub Action (`action.yml`)
 
 A read-only composite GitHub Action runs `wisemem check` in Python isolated mode (`python3 -I -B`) strictly from `$GITHUB_ACTION_PATH/src` with environment-variable inputs and appends the escaped Markdown report to `$GITHUB_STEP_SUMMARY`. See [`docs/examples/wisemem-pr-check.yml`](docs/examples/wisemem-pr-check.yml).
@@ -227,13 +258,14 @@ Each read-only command emits one JSON object on stdout when `--output json` is s
 | `sim.check.v1` | `wisemem check` | `schema`, `attempt`, `evidence_state`, `recorded_in_store`, `summary`, `measured`, `decided`, `flags`, `gates` (`passed`, `checks`), `related_attempts` |
 | `sim.audit.v1` | `wisemem audit` | `schema`, `evaluator_filter`, `counts`, `reference`, `different_setting`, `flagged_kept`, `unmeasured`, `dropped_by_problem` |
 | `sim.tldr.v1` | `wisemem tldr` | `schema`, `query`, `counts`, `what_hurt_or_did_not_help`, `what_worked` |
+| `sim.scan.v1` | `wisemem scan` | `schema`, `repo`, `read_only`, `note`, `window`, `counts`, `detected_runners`, `hotspots`, `recent_reverts`, `next_steps` |
 | `sim.pre_edit.v1` | `wisemem-agent pre-edit` | `schema`, `files`, `matched_count`, `context`, `why` |
 | `sim.sync.v1` | `wisemem-agent sync` | `schema`, `remote`, `direction`, `dry_run`, `note`, `pushed`, `pulled`, `upgraded_remote`, `upgraded_local`, `unchanged`, `conflicts`, `ok` |
 | `sim.upgrade_plan.v1` | `wisemem-agent upgrade-plan` | `schema`, `store`, `evaluator_filter`, `reference`, `counts`, `unique_files`, `unique_fixed_cases`, `different_setting_from_reference`, `command_templates`, `flagged_kept_for_human_review` |
 
-## Opt-In Companion Tools (`v0.4.0`, zero external dependencies)
+## Opt-In Companion Tools (zero external dependencies)
 
-All companion tools reuse the core `sim_memory` contracts and stdlib only. None run unless you explicitly invoke or configure them.
+All companion tools reuse the core `wisemem` contracts and stdlib only. None run unless you explicitly invoke or configure them.
 
 ### Coding-Agent Hooks & Model-Upgrade Workbench (`wisemem-agent`)
 
@@ -261,14 +293,22 @@ wisemem-mcp --store ./sim-log --read-only
 
 Path-based result/baseline file reads are **disabled by default**; callers can pass bounded inline `results_doc`/`baseline_doc` objects (`results_doc` requires explicit UTC `measured_at`), or operators can explicitly opt into confined path reads with `--allow-results-dir <dir>`.
 
-### Eval Output Converters (`wisemem-convert`)
+### Eval & Test-Runner Converters (`wisemem-convert`)
 
-Convert exported `case-map` JSON, `rows` JSON/JSONL, or `csv` files (from Agnost AI, Braintrust, Langfuse, LangSmith, or custom harnesses) into strict, validated `sim.eval_result.v2` documents with raw `source_sha256`:
+Convert exported `case-map` JSON, `rows` JSON/JSONL, `csv` files (from Agnost AI, Braintrust, Langfuse, LangSmith, or custom harnesses), **`go-test` (`go test -json` NDJSON, including `-count=N` flaky share details)**, or **`node-test` (`node --test --test-reporter=tap`)** into strict, validated `sim.eval_result.v2` documents with raw `source_sha256` and optional `--metric KEY=NUM`:
 
 ```bash
 wisemem-convert rows --input export.jsonl --output candidate.eval.json \
   --evaluator-id replay --benchmark-id voice-pack-v1 \
   --case-field case_id --passed-field passed --measured-at 2026-04-12T10:30:00Z
+
+go test -json ./... > after.jsonl
+wisemem-convert go-test --input after.jsonl --output after.eval.json \
+  --evaluator-id go-test --benchmark-id backend
+
+node --test --test-reporter=tap > after.tap
+wisemem-convert node-test --input after.tap --output after.eval.json \
+  --evaluator-id node-test --benchmark-id frontend
 ```
 
 ### Self-Hosted Team Server & Read-Only Web Timeline UI (`wisemem-server`)
@@ -351,9 +391,9 @@ Unknown keys are refused. Without `comparison`, the log's own rule for what regr
 
 ## About earlier versions and the 0.1.0 benchmark
 
-Version 0.1.0 of this package was a broader memory system with directives, a migration from other memory formats, session hooks, an MCP server and a carry between models. Version 0.2.0 removed all of that to focus strictly on the experiment log; version 0.3.0 added read-only querying (`why`), CI policy checking (`check` + `action.yml`), explicit-reference audits (`audit`), and the `wisemem` CLI alias; version 0.4.0 kept the core `sim_memory` package strictly bounded to `--store` while adding separate, strictly opt-in companion packages (`wisemem_agent` and `wisemem_cloud`) for pre-edit hooks, confined MCP access, eval converters, model-upgrade re-verification plans, and a self-hosted team sync server + read-only Web UI; version 0.5.0 adds optional run-level `metrics` (`cost_usd`, `tokens`, `latency_ms`), `before_counts`, the laconic `wisemem tldr` (`sim.tldr.v1`) view across CLI/MCP/server, and a reproducible 70-trial live benchmark (`benchmarks/run_live_bench.py`, `docs/BENCHMARK.md`) for the current architecture. None of the removed 0.1.0 memory-replacement or migration features were brought back. See [CHANGELOG.md](CHANGELOG.md).
+Version 0.1.0 of this package was a broader memory system with directives, a migration from other memory formats, session hooks, an MCP server and a carry between models. Version 0.2.0 removed all of that to focus strictly on the experiment log; version 0.3.0 added read-only querying (`why`), CI policy checking (`check` + `action.yml`), explicit-reference audits (`audit`), and the `wisemem` CLI alias; version 0.4.0 kept the core package strictly bounded to `--store` while adding separate, strictly opt-in companion packages (`wisemem_agent` and `wisemem_cloud`) for pre-edit hooks, confined MCP access, eval converters, model-upgrade re-verification plans, and a self-hosted team sync server + read-only Web UI; version 0.5.0 added optional run-level `metrics` (`cost_usd`, `tokens`, `latency_ms`), `before_counts`, the laconic `wisemem tldr` (`sim.tldr.v1`) view across CLI/MCP/server, and a 70-trial live benchmark (`benchmarks/run_live_bench.py`); version 0.6.0 completes the clean rename to `wisemem` (`Wise Memory — Self-Improvement Memory`), adds Day-1 read-only `wisemem scan` (`sim.scan.v1`), adds `go-test` and `node-test` converters to `wisemem-convert`, and adds real open-source & production repo benchmarks across OpenClaw, FastAPI, Pydantic, HTTPX, Skysay, and Unigox (`benchmarks/run_real_oss_bench.py`, `docs/BENCHMARK.md`). None of the removed 0.1.0 memory-replacement or migration features were brought back. See [CHANGELOG.md](CHANGELOG.md).
 
-The 0.1.0 README carried an older benchmark table comparing removed memory-render arms (`full`, `paper`, carry, quarantine). That 0.1.0 benchmark says nothing about 0.2.0–0.5.0, so those numbers and scripts remain withdrawn (visible only at the 0.1.0 commit in git history). The 0.1.0 claim about replacing a multi-gigabyte memory database on a workstation also remains withdrawn. All current benchmark numbers in this README come exclusively from the open, reproducible 0.5.0 suite in [`docs/BENCHMARK.md`](docs/BENCHMARK.md).
+The 0.1.0 README carried an older benchmark table comparing removed memory-render arms (`full`, `paper`, carry, quarantine). That 0.1.0 benchmark says nothing about 0.2.0–0.6.0, so those numbers and scripts remain withdrawn (visible only at the 0.1.0 commit in git history). The 0.1.0 claim about replacing a multi-gigabyte memory database on a workstation also remains withdrawn. All current benchmark numbers in this README come exclusively from the open, reproducible suite in [`docs/BENCHMARK.md`](docs/BENCHMARK.md).
 
 ## Development
 

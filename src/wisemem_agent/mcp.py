@@ -30,10 +30,10 @@ import tempfile
 from pathlib import Path
 from typing import Any, Mapping, Sequence, TextIO
 
-from sim_memory import __version__
-from sim_memory.analysis import audit, check_attempt, tldr, why
-from sim_memory.core import SimError, _open_dir_chain, amend, load_attempts, measure, predict, unmeasured, view, withdraw
-from sim_memory.readers import read_eval_json, read_junit
+from wisemem import __version__
+from wisemem.analysis import audit, check_attempt, tldr, why
+from wisemem.core import SimError, _open_dir_chain, amend, load_attempts, measure, predict, unmeasured, view, withdraw
+from wisemem.readers import read_eval_json, read_junit
 
 SUPPORTED_PROTOCOLS = ("2025-03-26", "2024-11-05")
 MAX_FRAME_BYTES = 1024 * 1024

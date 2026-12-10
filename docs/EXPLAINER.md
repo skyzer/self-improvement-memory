@@ -1,4 +1,4 @@
-# Wise Memory (`wisemem` / `sim-mem`) — Explainer & Architecture Recommendations
+# Wise Memory — Self-Improvement Memory (`wisemem`) — Explainer & Architecture Recommendations
 
 ## Why Memory Alone Is Not Enough
 
@@ -48,13 +48,13 @@ Wise Memory is deliberately built to **coexist side by side** with every memory 
 
 - **Mem0 + Wise Memory:** Mem0 recalls user preferences, domain facts, and conversation summaries at runtime. Wise Memory lives in `./sim-log` and records which prompt, retrieval, or code changes were tested against named eval cases and why they were kept or dropped. Neither system modifies the other's storage.
 - **Honcho + Wise Memory:** Honcho builds peer/user representations and dialectical context across sessions. Wise Memory records engineering experiments over the agent's prompts, tools, and harness so teams do not repeat failed edits or lose track of which prompt guards protect which regression cases.
-- **Zep / Graphiti, Letta (MemGPT), Hindsight, LangMem, Supermemory, Cognee, `claude-mem`, OpenMemory, `MEMORY.md`, `AGENTS.md`, or any custom store:** When kept in its own `--store` directory (default `./sim-log`), core `wisemem` / `sim-mem` writes only inside `--store` and reads only `--store` plus explicitly named result files. Your memory database, knowledge graph, vector store, and markdown instruction files stay untouched.
+- **Zep / Graphiti, Letta (MemGPT), Hindsight, LangMem, Supermemory, Cognee, `claude-mem`, OpenMemory, `MEMORY.md`, `AGENTS.md`, or any custom store:** When kept in its own `--store` directory (default `./sim-log`), core `wisemem` writes only inside `--store` (and `wisemem scan` is strictly read-only on `--repo`). Your memory database, knowledge graph, vector store, and markdown instruction files stay untouched.
 
 | Layer | Examples | Question answered | Role in the stack |
 | --- | --- | --- | --- |
 | **Memory** | `Mem0`, `Honcho`, `Zep` / `Graphiti`, `Letta`, `Hindsight`, `LangMem`, `Supermemory`, `Cognee`, `claude-mem`, `OpenMemory`, `MEMORY.md`, any memory DB | *"What happened?"* | Stores user facts, peer models, temporal graphs, preferences, and session notes. |
 | **Evals & Tests** | `pytest`, `Jest`, `Vitest`, `Promptfoo`, `DeepEval`, `Agnost AI`, `Braintrust`, `Langfuse`, `LangSmith` | *"Did it pass right now?"* | Runs suites and produces per-case pass/fail/skip reports. |
-| **Wise Memory** | `wisemem` / `sim-mem` | *"What was tried, what fixed or regressed vs. what was predicted, and why was it kept or dropped?"* | Sits beside both in one directory; replaces neither. |
+| **Wise Memory** | `wisemem` | *"What was tried, what fixed or regressed vs. what was predicted, and why was it kept or dropped?"* | Sits beside both in one directory; replaces neither. |
 
 See [`docs/INTEGRATIONS.md`](INTEGRATIONS.md) for side-by-side coexistence across all 10+ memory ecosystems, coding agents, and eval-converter recipes.
 
@@ -65,9 +65,9 @@ See [`docs/INTEGRATIONS.md`](INTEGRATIONS.md) for side-by-side coexistence acros
 Every v0.3.0 design choice is deliberate:
 
 1. **Keep the core zero-dependency, deterministic, and strictly bounded to `--store`.**
-   * Developers distrust tools that mutate `CLAUDE.md`, `MEMORY.md`, `~/.claude/settings.json`, or install background hooks automatically. Keeping core `sim_memory` stdlib-only, rejecting symlinks in the store, and verifying every CLI subcommand in `NothingOutsideTheStoreTest` preserves that trust boundary.
-2. **Ship `wisemem` alongside `sim-mem` without breaking existing schemas or scripts.**
-   * `pyproject.toml` retains the `self-improvement-memory` package name and exposes both `wisemem` and `sim-mem`. Existing `sim.attempt.v1` attempt files, `sim.eval_result.v2` inputs, default `./sim-log` store path, and `sim-mem` output stay compatible.
+   * Developers distrust tools that mutate `CLAUDE.md`, `MEMORY.md`, `~/.claude/settings.json`, or install background hooks automatically. Keeping core `wisemem` stdlib-only, rejecting symlinks in the store, and verifying every CLI subcommand in `NothingOutsideTheStoreTest` preserves that trust boundary.
+2. **One clean package & CLI name (`wisemem`) while preserving store file compatibility.**
+   * `pyproject.toml` ships as `wisemem` (`Wise Memory — Self-Improvement Memory`) with one primary CLI `wisemem` plus opt-in companions (`wisemem-agent`, `wisemem-mcp`, `wisemem-convert`, `wisemem-server`). Existing `sim.attempt.v1` attempt files, `sim.eval_result.v2` inputs, and default `./sim-log` store paths remain readable without migration.
 3. **Keep `measured` separate from `decided` — and never inflate claims.**
    * `kept` and `dropped` are author statements, not proof of causation. `why` groups by `Kept by author` and `Dropped by author`, and `check` labels overlapping entries `Related attempts` with explicit chronology (`earlier` / `later`) rather than asserting a file overlap is a proven dead end.
 4. **Enforce strict evidence states (`recorded`, `live`, `unmeasured`) in `check`.**
@@ -75,6 +75,6 @@ Every v0.3.0 design choice is deliberate:
 5. **Require an explicit `--reference <attempt-id>` for setting-drift audits.**
    * Guessing the "newest model" from `measured.at` breaks whenever an older-model run is logged late or two benchmarks share an evaluator. Requiring an explicit measured reference attempt and comparing `evaluator`, `benchmark`, `instrument`, and `labels` as separate namespaces eliminates silent false positives.
 6. **Isolate the GitHub Action (`action.yml`) and keep it read-only.**
-   * `action.yml` runs `python3 -I -B "$GITHUB_ACTION_PATH/scripts/run_action.py"` so PR-controlled files in the checkout directory or `PYTHONPATH` cannot shadow `sim_memory`. All inputs pass through environment variables (zero shell interpolation), Markdown output escapes untrusted text and bounds size, and the Action writes only to `$GITHUB_STEP_SUMMARY` under read-only `pull_request` permissions (no `pull_request_target`, no write-token comment mutation).
-7. **Keep companion automation strictly opt-in and isolated from core `sim_memory`.**
-   * In v0.4.0, higher-automation workflows — coding-agent `PreToolUse` hooks (`wisemem-agent`), confined stdio MCP (`wisemem-mcp`), strict eval converters (`wisemem-convert`), model-upgrade re-verification checklists (`wisemem-agent upgrade-plan`), and the self-hosted team sync server + read-only Web UI (`wisemem-server` + `Dockerfile`) — live in separate packages (`wisemem_agent`, `wisemem_cloud`) with explicit authority boundaries, while core `sim_memory` remains tiny, auditable, zero-dependency, and strictly verified by `NothingOutsideTheStoreTest`.
+   * `action.yml` runs `python3 -I -B "$GITHUB_ACTION_PATH/scripts/run_action.py"` so PR-controlled files in the checkout directory or `PYTHONPATH` cannot shadow `wisemem`. All inputs pass through environment variables (zero shell interpolation), Markdown output escapes untrusted text and bounds size, and the Action writes only to `$GITHUB_STEP_SUMMARY` under read-only `pull_request` permissions (no `pull_request_target`, no write-token comment mutation).
+7. **Keep companion automation strictly opt-in and isolated from core `wisemem`.**
+   * Higher-automation workflows — coding-agent `PreToolUse` hooks (`wisemem-agent`), confined stdio MCP (`wisemem-mcp`), strict eval/runner converters (`wisemem-convert`), model-upgrade re-verification checklists (`wisemem-agent upgrade-plan`), and the self-hosted team sync server + read-only Web UI (`wisemem-server` + `Dockerfile`) — live in separate packages (`wisemem_agent`, `wisemem_cloud`) with explicit authority boundaries, while core `wisemem` remains tiny, auditable, zero-dependency, and strictly verified by `NothingOutsideTheStoreTest`.

@@ -16,8 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-import sim_memory as sim  # noqa: E402
-from sim_memory import cli  # noqa: E402
+import wisemem as sim  # noqa: E402
+from wisemem import cli  # noqa: E402
 
 BEFORE = {"case_01:guard": "fail", "case_01:latency": "pass", "case_02:guard": "pass", "case_02:language": "skip"}
 INSTRUMENT = {"manifest_sha256": "a" * 64, "harness_sha256": "b" * 64}
@@ -542,7 +542,7 @@ class SecurityAndCompatibilityTest(BaseFixtureTest):
             except Exception as exc:
                 errors.append(exc)
 
-        with mock.patch("sim_memory.core.fcntl.flock", side_effect=hooked_flock):
+        with mock.patch("wisemem.core.fcntl.flock", side_effect=hooked_flock):
             try:
                 real_flock(lock_fd, fcntl.LOCK_EX)
                 thread = threading.Thread(target=waiter)
@@ -594,8 +594,8 @@ class SecurityAndCompatibilityTest(BaseFixtureTest):
             )
 
         with (
-            mock.patch("sim_memory.core.utc", side_effect=hooked_utc),
-            mock.patch("sim_memory.core.fcntl.flock", side_effect=hooked_flock2),
+            mock.patch("wisemem.core.utc", side_effect=hooked_utc),
+            mock.patch("wisemem.core.fcntl.flock", side_effect=hooked_flock2),
         ):
             try:
                 real_flock(lock_fd2, fcntl.LOCK_EX)
@@ -648,19 +648,19 @@ class SecurityAndCompatibilityTest(BaseFixtureTest):
         with self.assertRaisesRegex(sim.SimError, "is not a directory"):
             sim.load_attempts(not_a_dir)
 
-    def test_dual_cli_branding_preserves_sim_mem_and_supports_wisemem(self) -> None:
+    def test_cli_branding_is_pure_wisemem(self) -> None:
         pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('wisemem = "sim_memory.cli:main"', pyproject)
-        self.assertIn('sim-mem = "sim_memory.cli:main"', pyproject)
+        self.assertIn('name = "wisemem"', pyproject)
+        self.assertIn('wisemem = "wisemem.cli:main"', pyproject)
+        self.assertNotIn("sim-mem =", pyproject)
 
-        for prog in ("sim-mem", "wisemem"):
-            with contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit):
-                cli.main(["--version"], prog=prog)
-            self.assertEqual(out.getvalue(), f"{prog} {sim.__version__}\n")
+        with contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit):
+            cli.main(["--version"])
+        self.assertEqual(out.getvalue(), f"wisemem {sim.__version__}\n")
 
-            code, out_s, err_s = self.run_cli("why", prog=prog)
-            self.assertEqual((code, out_s), (2, ""))
-            self.assertTrue(err_s.startswith(f"{prog}: "), err_s)
+        code, out_s, err_s = self.run_cli("why")
+        self.assertEqual((code, out_s), (2, ""))
+        self.assertTrue(err_s.startswith("wisemem: "), err_s)
 
     def test_markdown_escaping_and_size_bound(self) -> None:
         hostile_case = "case | <script>alert(1)</script> ``code`` [link](https://evil.invalid) @everyone <!-- wisemem-check --> café"
@@ -717,8 +717,8 @@ class ActionRunnerTest(BaseFixtureTest):
     def test_action_isolates_from_hostile_workspace_and_preserves_exit_codes_and_summary(self) -> None:
         workspace = self.tmp / "pr-workspace"
         workspace.mkdir()
-        # Plant a hostile sim_memory package in PR checkout AND PYTHONPATH!
-        poison = workspace / "sim_memory"
+        # Plant a hostile wisemem package in PR checkout AND PYTHONPATH!
+        poison = workspace / "wisemem"
         poison.mkdir()
         (poison / "__init__.py").write_text("raise RuntimeError('POISONED_IMPORT')\n", encoding="utf-8")
         (poison / "cli.py").write_text("raise RuntimeError('POISONED_CLI')\n", encoding="utf-8")

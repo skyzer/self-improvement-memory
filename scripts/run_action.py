@@ -72,7 +72,7 @@ def main() -> int:
     action_src = str(Path(__file__).resolve().parents[1] / "src")
     sys.path.insert(0, action_src)
 
-    from sim_memory import cli  # noqa: E402 - isolated import from trusted action tree
+    from wisemem import cli  # noqa: E402 - isolated import from trusted action tree
 
     write_summary = True
     try:

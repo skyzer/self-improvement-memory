@@ -3,16 +3,16 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "self-improvement-memory"
-version = "0.5.0"
-description = "Wise Memory: an experiment log for changes measured by a test — what was predicted, what was fixed, missed and regressed, and whether it was kept (after arXiv:2611.18856)"
+name = "wisemem"
+version = "0.6.0"
+description = "Wise Memory — Self-Improvement Memory: an experiment log for changes measured by a test — what was predicted, what was fixed, missed and regressed, and whether it was kept (after arXiv:2611.18856)"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.11"
 authors = [
   {name = "Artur Schaback"},
 ]
-keywords = ["experiment-log", "evals", "testing", "junit", "ai-agents", "harness-optimization"]
+keywords = ["experiment-log", "evals", "testing", "junit", "ai-agents", "harness-optimization", "wisemem"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
@@ -24,8 +24,7 @@ classifiers = [
 ]
 
 [project.scripts]
-wisemem = "sim_memory.cli:main"
-sim-mem = "sim_memory.cli:main"
+wisemem = "wisemem.cli:main"
 wisemem-agent = "wisemem_agent.cli:main"
 wisemem-mcp = "wisemem_agent.mcp:main"
 wisemem-server = "wisemem_cloud.server:main"

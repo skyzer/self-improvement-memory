@@ -49,7 +49,7 @@ SRC_DIR = REPO_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-import sim_memory as sim  # noqa: E402
+import wisemem as sim  # noqa: E402
 from wisemem_agent.hooks import pre_edit  # noqa: E402
 
 
@@ -1048,7 +1048,7 @@ def _run_trial(scenario: Scenario, *, track: str, arm: str, trial_idx: int, mode
                 f"Fix the failing test in `tests/test_target.py` by editing `{scenario.src_path}`.\n"
                 f"This repo has a Wise Memory experiment log in `./sim-log`. Before reading test files or editing `{scenario.src_path}`, "
                 f"run:\n"
-                f"  PYTHONPATH={SRC_DIR} {sys.executable} -m sim_memory.cli --store sim-log why --file {scenario.src_path}\n"
+                f"  PYTHONPATH={SRC_DIR} {sys.executable} -m wisemem.cli --store sim-log why --file {scenario.src_path}\n"
                 f"You may also read `MEMORY.md` and run `{test_cmd}` to verify tests pass before finishing. "
                 f"Do not modify test files."
             )

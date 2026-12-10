@@ -1,7 +1,7 @@
 """Opt-in coding-agent hook helpers (Claude Code PreToolUse & config snippet generator).
 
 Explicit filesystem authority:
-- ``pre_edit`` is strictly read-only: reads ``--store`` via ``sim_memory.why`` and
+- ``pre_edit`` is strictly read-only: reads ``--store`` via ``wisemem.why`` and
   normalizes candidate paths against ``--repo-root`` (ignoring outside paths).
 - ``build_hook_config`` writes nothing (returns a JSON snippet with every shell
   argument quoted via ``shlex.quote``).
@@ -30,8 +30,8 @@ try:
 except ImportError:  # pragma: no cover
     fcntl = None  # type: ignore[assignment]
 
-from sim_memory.analysis import format_why_text, why
-from sim_memory.core import SimError, _open_dir_chain, repository_path
+from wisemem.analysis import format_why_text, why
+from wisemem.core import SimError, _open_dir_chain, repository_path
 
 PRE_EDIT_SCHEMA = "sim.pre_edit.v1"
 MAX_HOOK_STDIN_BYTES = 256 * 1024

@@ -15,8 +15,8 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
-from sim_memory import __version__
-from sim_memory.core import SimError
+from wisemem import __version__
+from wisemem.core import SimError
 
 from .hooks import build_hook_config, format_claude_hook_output, pre_edit, write_hook_config
 from .sync import sync_store

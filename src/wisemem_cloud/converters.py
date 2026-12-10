@@ -10,7 +10,7 @@ Explicit filesystem authority & trust boundary:
 - Rejects input/output aliasing (by inode), duplicate JSON object keys,
   duplicate cases, non-finite numbers (``NaN`` / ``Infinity`` / overflow),
   booleans inside numeric score fields, and missing/null/unknown statuses.
-- Validates the exact staged bytes via ``sim_memory.readers._parse_eval_document_bytes``
+- Validates the exact staged bytes via ``wisemem.readers._parse_eval_document_bytes``
   on the open descriptor before atomic publication.
 """
 
@@ -24,15 +24,16 @@ import io
 import json
 import math
 import os
+import re
 import stat
 import sys
 import uuid
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from sim_memory import __version__
-from sim_memory.core import FAIL, MAX_METRIC_VALUE, PASS, SKIP, STATUSES, SimError, _open_dir_chain
-from sim_memory.readers import EVAL_SCHEMA, _parse_eval_document_bytes
+from wisemem import __version__
+from wisemem.core import FAIL, MAX_METRIC_VALUE, PASS, SKIP, STATUSES, SimError, _open_dir_chain
+from wisemem.readers import EVAL_SCHEMA, _parse_eval_document_bytes
 
 MAX_INPUT_BYTES = 16 * 1024 * 1024
 _NOFOLLOW_READ = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
@@ -315,6 +316,302 @@ def _parse_csv(
     return cases, detail
 
 
+def _aggregate_go_outcomes(outcomes: list[str]) -> tuple[str, str | None]:
+    if len(outcomes) == 1:
+        return outcomes[0], None
+    passed = sum(1 for item in outcomes if item == PASS)
+    status = FAIL if any(item == FAIL for item in outcomes) else (PASS if passed > 0 else SKIP)
+    return status, f"{passed}/{len(outcomes)}"
+
+
+def _parse_go_test(raw_text: str) -> tuple[dict[str, str], dict[str, str]]:
+    """Parse complete ``go test -json`` NDJSON into stable package + test case statuses."""
+
+    pkg_active: dict[str, int] = {}
+    pkg_failed_tests: set[str] = set()
+    open_tests: dict[tuple[str, str], int] = {}
+    test_outcomes: dict[tuple[str, str], list[str]] = {}
+    pkg_outcomes: dict[str, list[str]] = {}
+    build_fail_imports: set[str] = set()
+    accounted_build_fails: set[str] = set()
+
+    for line_no, raw_line in enumerate(raw_text.splitlines(), 1):
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            obj = _strict_json_loads(line)
+        except ValueError as exc:
+            raise SimError(f"invalid JSON on go-test line {line_no}: {exc}") from exc
+        if not isinstance(obj, dict):
+            raise SimError(f"go-test line {line_no} must be a JSON object")
+        action = obj.get("Action")
+        pkg = obj.get("Package")
+        if pkg is not None:
+            if type(pkg) is not str or not pkg.strip():
+                raise SimError(f"go-test line {line_no} has an invalid Package field")
+
+        if action == "build-fail":
+            imp = obj.get("ImportPath")
+            if type(imp) is not str or not imp.strip():
+                raise SimError(f"go-test line {line_no} 'build-fail' event is missing ImportPath")
+            build_fail_imports.add(imp)
+            continue
+
+        if action == "start":
+            if type(pkg) is not str or not pkg.strip():
+                raise SimError(f"go-test line {line_no} 'start' event is missing Package")
+            if pkg_active.get(pkg, 0) > 0:
+                raise SimError(f"incomplete go-test stream: overlapping 'start' for package {pkg!r} on line {line_no}")
+            pkg_active[pkg] = 1
+            pkg_failed_tests.discard(pkg)
+            continue
+
+        if action == "run":
+            if type(pkg) is not str or not pkg.strip():
+                raise SimError(f"go-test line {line_no} 'run' event is missing Package")
+            test = obj.get("Test")
+            if type(test) is not str or not test.strip():
+                raise SimError(f"go-test line {line_no} 'run' event is missing Test")
+            if pkg_active.get(pkg, 0) <= 0:
+                raise SimError(f"incomplete go-test stream: 'run' for package {pkg!r} without matching 'start' on line {line_no}")
+            open_tests[(pkg, test)] = open_tests.get((pkg, test), 0) + 1
+            continue
+
+        if action not in STATUSES:
+            if pkg is not None and action in ("output", "pause", "cont", "bench"):
+                if pkg_active.get(pkg, 0) <= 0:
+                    raise SimError(
+                        f"incomplete go-test stream: {action!r} for package {pkg!r} without matching 'start' on line {line_no}"
+                    )
+            continue
+
+        if type(pkg) is not str or not pkg.strip():
+            raise SimError(f"go-test line {line_no} is missing a non-empty string Package")
+        test = obj.get("Test")
+        if test is not None:
+            if type(test) is not str or not test.strip():
+                raise SimError(f"go-test line {line_no} has an invalid Test field")
+            if pkg_active.get(pkg, 0) <= 0:
+                raise SimError(
+                    f"incomplete go-test stream: terminal {action!r} for test {pkg}::{test} without matching package 'start' on line {line_no}"
+                )
+            if open_tests.get((pkg, test), 0) <= 0:
+                raise SimError(
+                    f"incomplete go-test stream: terminal {action!r} for test {pkg}::{test} without matching 'run' on line {line_no}"
+                )
+            test_outcomes.setdefault((pkg, test), []).append(action)
+            if action == FAIL:
+                pkg_failed_tests.add(pkg)
+            open_tests[(pkg, test)] -= 1
+        else:
+            still_running = sorted(t for (p, t), count in open_tests.items() if p == pkg and count > 0)
+            if still_running:
+                raise SimError(
+                    f"incomplete go-test stream: package {pkg!r} terminated while test(s) still running: {', '.join(still_running[:5])}"
+                )
+            failed_build = obj.get("FailedBuild")
+            has_matching_build_fail = action == FAIL and (
+                pkg in build_fail_imports
+                or (isinstance(failed_build, str) and failed_build.strip() in build_fail_imports)
+            )
+            if pkg_active.get(pkg, 0) <= 0 and not has_matching_build_fail:
+                raise SimError(
+                    f"incomplete go-test stream: terminal {action!r} for package {pkg!r} without matching 'start' on line {line_no}"
+                )
+            if action == PASS and pkg in pkg_failed_tests:
+                raise SimError(
+                    f"inconsistent go-test stream: package {pkg!r} reported pass despite failing test(s) on line {line_no}"
+                )
+            pkg_outcomes.setdefault(pkg, []).append(action)
+            pkg_active[pkg] = 0
+            pkg_failed_tests.discard(pkg)
+            if action == FAIL:
+                accounted_build_fails.add(pkg)
+                if isinstance(failed_build, str) and failed_build.strip():
+                    accounted_build_fails.add(failed_build)
+
+    unfinished_pkgs = sorted(p for p, active in pkg_active.items() if active > 0)
+    if unfinished_pkgs:
+        raise SimError(
+            f"incomplete go-test stream: package(s) missing terminal pass/fail/skip event: {', '.join(unfinished_pkgs[:5])}"
+        )
+    unfinished_tests = sorted(f"{p}::{t}" for (p, t), count in open_tests.items() if count > 0)
+    if unfinished_tests:
+        raise SimError(
+            f"incomplete go-test stream: test(s) started without terminal event: {', '.join(unfinished_tests[:5])}"
+        )
+    unaccounted_builds = sorted(build_fail_imports - accounted_build_fails)
+    if unaccounted_builds:
+        raise SimError(
+            f"incomplete go-test stream: build-fail ImportPath(s) unaccounted for by terminal package fail: {', '.join(unaccounted_builds[:5])}"
+        )
+
+    cases: dict[str, str] = {}
+    detail: dict[str, str] = {}
+    # Always emit a stable package-level outcome for every package so TestMain/race failures
+    # remain comparable against a healthy passing baseline.
+    for pkg, outcomes in pkg_outcomes.items():
+        status, share = _aggregate_go_outcomes(outcomes)
+        cases[pkg] = status
+        if share is not None:
+            detail[pkg] = share
+    for (pkg, test), outcomes in test_outcomes.items():
+        name = f"{pkg}::{test}"
+        if name in cases:
+            raise SimError(f"duplicate go-test case name {name!r}")
+        status, share = _aggregate_go_outcomes(outcomes)
+        cases[name] = status
+        if share is not None:
+            detail[name] = share
+
+    if not cases:
+        raise SimError("go-test input contains no pass/fail/skip events")
+    return cases, detail
+
+
+_TAP_PLAN_RE = re.compile(r"^(?P<ind>[ ]*)1\.\.(?P<count>\d+)(?:\s+#.*)?\s*$")
+_TAP_SUBTEST_RE = re.compile(r"^(?P<ind>[ ]*)#\s*Subtest:\s*(?P<name>.+?)\s*$")
+_TAP_TEST_RE = re.compile(r"^(?P<ind>[ ]*)(?P<ok>not ok|ok)\s+\d+(?:\s*-\s*|\s+)(?P<rest>.+?)\s*$")
+_TAP_DIRECTIVE_RE = re.compile(r"^(?P<desc>.*?)\s+#\s*(?P<kind>SKIP|TODO)(?:\s+.*)?$", re.IGNORECASE)
+_TAP_YAML_START_RE = re.compile(r"^(?P<ind>[ ]*)---\s*$")
+_TAP_YAML_END_RE = re.compile(r"^(?P<ind>[ ]*)\.\.\.\s*$")
+
+
+def _parse_node_test_tap(raw_text: str) -> tuple[dict[str, str], dict[str, str]]:
+    """Parse complete ``node --test --test-reporter=tap`` TAP v13/v14 output into leaf case statuses."""
+
+    cases: dict[str, str] = {}
+    # Stack entries: {"indent", "name", "observed_children", "planned_children", "had_failed_child"}
+    stack: list[dict[str, Any]] = []
+    yaml_indent: int | None = None
+    top_observed = 0
+    top_planned: int | None = None
+
+    for line_no, raw_line in enumerate(raw_text.splitlines(), 1):
+        if yaml_indent is not None:
+            end_m = _TAP_YAML_END_RE.match(raw_line)
+            if end_m and len(end_m.group("ind")) == yaml_indent:
+                yaml_indent = None
+            continue
+
+        start_m = _TAP_YAML_START_RE.match(raw_line)
+        if start_m:
+            yaml_indent = len(start_m.group("ind"))
+            continue
+
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+        if stripped.startswith("Bail out!"):
+            raise SimError(f"TAP stream bailed out on line {line_no}: {stripped}")
+
+        plan_m = _TAP_PLAN_RE.match(raw_line)
+        if plan_m:
+            ind = len(plan_m.group("ind"))
+            cnt = int(plan_m.group("count"))
+            if ind == 0:
+                if top_planned is not None:
+                    raise SimError(f"duplicate top-level TAP plan on line {line_no}")
+                top_planned = cnt
+            else:
+                if not stack or stack[-1]["indent"] >= ind:
+                    raise SimError(f"unexpected indented TAP plan on line {line_no}")
+                if stack[-1]["planned_children"] is not None:
+                    raise SimError(f"duplicate subtest TAP plan on line {line_no}")
+                stack[-1]["planned_children"] = cnt
+            continue
+
+        sub_m = _TAP_SUBTEST_RE.match(raw_line)
+        if sub_m:
+            ind = len(sub_m.group("ind"))
+            name = sub_m.group("name").strip()
+            if stack and stack[-1]["indent"] >= ind:
+                raise SimError(
+                    f"incomplete TAP stream: unclosed # Subtest {stack[-1]['name']!r} before line {line_no}"
+                )
+            stack.append({
+                "indent": ind,
+                "name": name,
+                "observed_children": 0,
+                "planned_children": None,
+                "had_failed_child": False,
+            })
+            continue
+
+        test_m = _TAP_TEST_RE.match(raw_line)
+        if not test_m:
+            continue
+
+        ind = len(test_m.group("ind"))
+        ok_flag = test_m.group("ok") == "ok"
+        rest = test_m.group("rest").strip()
+        dir_m = _TAP_DIRECTIVE_RE.match(rest)
+        if dir_m:
+            desc = dir_m.group("desc").strip()
+            status = SKIP
+        else:
+            desc = rest
+            status = PASS if ok_flag else FAIL
+
+        if not desc:
+            raise SimError(f"TAP test line {line_no} is missing a test name")
+
+        if stack and stack[-1]["indent"] > ind:
+            raise SimError(
+                f"incomplete TAP stream: unclosed nested # Subtest {stack[-1]['name']!r} before line {line_no}"
+            )
+
+        had_failed_child = False
+        if stack and stack[-1]["indent"] == ind:
+            frame = stack.pop()
+            obs = frame["observed_children"]
+            pln = frame["planned_children"]
+            if pln is not None and obs != pln:
+                raise SimError(
+                    f"incomplete TAP subtest {frame['name']!r}: plan expected {pln} test(s) but observed {obs}"
+                )
+            if obs > 0 and pln is None:
+                raise SimError(f"incomplete TAP subtest {frame['name']!r}: missing subtest plan (1..N)")
+            had_failed_child = frame["had_failed_child"]
+
+        if had_failed_child and status == PASS:
+            raise SimError(
+                f"inconsistent TAP stream on line {line_no}: parent test {desc!r} reported ok despite a failed child subtest"
+            )
+
+        if stack:
+            if ind <= stack[-1]["indent"]:
+                raise SimError(f"malformed TAP indentation on line {line_no}")
+            stack[-1]["observed_children"] += 1
+            if status == FAIL or had_failed_child:
+                stack[-1]["had_failed_child"] = True
+        else:
+            if ind != 0:
+                raise SimError(f"indented TAP test line {line_no} outside any # Subtest")
+            top_observed += 1
+
+        # Always emit every test node (both leaf subtests and parent groups) so parent-level
+        # failures (e.g. teardown/afterEach errors after passing children) stay comparable with
+        # healthy passing baselines.
+        full_name = " :: ".join([frame["name"] for frame in stack] + [desc]) if stack else desc
+        if full_name in cases:
+            raise SimError(f"duplicate case name {full_name!r} on TAP line {line_no}")
+        cases[full_name] = status
+
+    if yaml_indent is not None:
+        raise SimError("incomplete TAP stream: unclosed YAML diagnostic block")
+    if stack:
+        raise SimError(f"incomplete TAP stream: unclosed # Subtest {stack[-1]['name']!r}")
+    if top_planned is None:
+        raise SimError("incomplete TAP stream: missing top-level plan (1..N)")
+    if top_observed != top_planned:
+        raise SimError(f"incomplete TAP stream: plan expected {top_planned} top-level test(s) but observed {top_observed}")
+    if not cases:
+        raise SimError("node-test TAP input contains no test results")
+    return cases, {}
+
+
 def convert_file(
     *,
     fmt: str,
@@ -339,8 +636,8 @@ def convert_file(
 ) -> dict[str, Any]:
     """Convert an exported eval file into a validated ``sim.eval_result.v2`` file at ``output_path``."""
 
-    if fmt not in ("case-map", "rows", "csv"):
-        raise SimError(f"unsupported format {fmt!r}; choose 'case-map', 'rows' or 'csv'")
+    if fmt not in ("case-map", "rows", "csv", "go-test", "node-test"):
+        raise SimError(f"unsupported format {fmt!r}; choose 'case-map', 'rows', 'csv', 'go-test' or 'node-test'")
     if direction not in ("gte", "lte"):
         raise SimError("--direction must be 'gte' or 'lte'")
 
@@ -393,6 +690,10 @@ def convert_file(
 
     if fmt == "case-map":
         cases, detail = _parse_case_map(raw_text)
+    elif fmt == "go-test":
+        cases, detail = _parse_go_test(raw_text)
+    elif fmt == "node-test":
+        cases, detail = _parse_node_test_tap(raw_text)
     elif fmt == "rows":
         cases, detail = _parse_rows(
             raw_text,
@@ -523,7 +824,7 @@ def convert_file(
         "timing_note": (
             "measured_at was recorded in the document."
             if measured_at
-            else "measured_at was omitted; sim_memory will fall back to the converted file's mtime (conversion time, not original run time)."
+            else "measured_at was omitted; wisemem will fall back to the converted file's mtime (conversion time, not original run time)."
         ),
     }
 
@@ -531,10 +832,10 @@ def convert_file(
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(
         prog="wisemem-convert",
-        description="Convert exported eval files (case-map JSON, rows JSON/JSONL, CSV) into validated sim.eval_result.v2 documents.",
+        description="Convert exported eval or test runner files (case-map JSON, rows JSON/JSONL, CSV, go-test JSON, node-test TAP) into validated sim.eval_result.v2 documents.",
     )
     root.add_argument("--version", action="version", version=f"wisemem-convert {__version__}")
-    root.add_argument("format", choices=("case-map", "rows", "csv"), help="input export format")
+    root.add_argument("format", choices=("case-map", "rows", "csv", "go-test", "node-test"), help="input export format")
     root.add_argument("--input", required=True, type=Path, help="source export file")
     root.add_argument("--output", required=True, type=Path, help="destination sim.eval_result.v2 JSON file")
     root.add_argument("--evaluator-id", required=True, help="evaluator identifier (e.g. agnost, braintrust, langfuse, langsmith)")

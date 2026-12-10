@@ -1,0 +1,166 @@
+{
+  "benchmark": "wisemem.scan_10_repos.v1",
+  "recorded_at": "2026-12-10",
+  "repos": [
+    {
+      "repo": "openclaw/openclaw",
+      "kind": "public_oss",
+      "stars_approx": 395946,
+      "commits_scanned": 2000,
+      "revert_commits": 8,
+      "fix_commits": 1520,
+      "model_or_prompt_commits": 125,
+      "hotspot_files_total": 6376,
+      "detected_runners": [
+        "vitest"
+      ],
+      "top_hotspot": "apps/.i18n/native-source.json",
+      "top_hotspot_reverts": 1,
+      "top_hotspot_fixes": 20
+    },
+    {
+      "repo": "fastapi/fastapi",
+      "kind": "public_oss",
+      "stars_approx": 105319,
+      "commits_scanned": 2000,
+      "revert_commits": 1,
+      "fix_commits": 110,
+      "model_or_prompt_commits": 53,
+      "hotspot_files_total": 92,
+      "detected_runners": [
+        "pytest"
+      ],
+      "top_hotspot": "scripts/lint.sh",
+      "top_hotspot_reverts": 1,
+      "top_hotspot_fixes": 0
+    },
+    {
+      "repo": "pydantic/pydantic",
+      "kind": "public_oss",
+      "stars_approx": 29933,
+      "commits_scanned": 2000,
+      "revert_commits": 20,
+      "fix_commits": 416,
+      "model_or_prompt_commits": 5,
+      "hotspot_files_total": 440,
+      "detected_runners": [
+        "pytest"
+      ],
+      "top_hotspot": "pydantic/type_adapter.py",
+      "top_hotspot_reverts": 3,
+      "top_hotspot_fixes": 5
+    },
+    {
+      "repo": "encode/httpx",
+      "kind": "public_oss",
+      "stars_approx": 16074,
+      "commits_scanned": 1488,
+      "revert_commits": 4,
+      "fix_commits": 135,
+      "model_or_prompt_commits": 0,
+      "hotspot_files_total": 63,
+      "detected_runners": [
+        "pytest"
+      ],
+      "top_hotspot": "httpx/_utils.py",
+      "top_hotspot_reverts": 1,
+      "top_hotspot_fixes": 7
+    },
+    {
+      "repo": "skysay",
+      "kind": "production",
+      "stars_approx": null,
+      "commits_scanned": 2000,
+      "revert_commits": 24,
+      "fix_commits": 377,
+      "model_or_prompt_commits": 157,
+      "hotspot_files_total": 836,
+      "detected_runners": [
+        "pytest"
+      ],
+      "top_hotspot": "docs/AUTO_DEPLOY.md",
+      "top_hotspot_reverts": 10,
+      "top_hotspot_fixes": 7
+    },
+    {
+      "repo": "unigox/unigox.com",
+      "kind": "production",
+      "stars_approx": null,
+      "commits_scanned": 2000,
+      "revert_commits": 2,
+      "fix_commits": 867,
+      "model_or_prompt_commits": 3,
+      "hotspot_files_total": 825,
+      "detected_runners": [
+        "node-test"
+      ],
+      "top_hotspot": "scripts/compliance-transfer-links.test.mjs",
+      "top_hotspot_reverts": 1,
+      "top_hotspot_fixes": 3
+    },
+    {
+      "repo": "unigox/trades",
+      "kind": "production",
+      "stars_approx": null,
+      "commits_scanned": 1070,
+      "revert_commits": 9,
+      "fix_commits": 421,
+      "model_or_prompt_commits": 8,
+      "hotspot_files_total": 341,
+      "detected_runners": [
+        "go-test"
+      ],
+      "top_hotspot": "internal/service/partner_offramp.go",
+      "top_hotspot_reverts": 4,
+      "top_hotspot_fixes": 94
+    },
+    {
+      "repo": "unigox/agent-scripts",
+      "kind": "production",
+      "stars_approx": null,
+      "commits_scanned": 1067,
+      "revert_commits": 12,
+      "fix_commits": 396,
+      "model_or_prompt_commits": 30,
+      "hotspot_files_total": 278,
+      "detected_runners": [
+        "vitest"
+      ],
+      "top_hotspot": "vendor-agent-lightnet/scripts/vendor-agent.ts",
+      "top_hotspot_reverts": 3,
+      "top_hotspot_fixes": 57
+    },
+    {
+      "repo": "unigox/account",
+      "kind": "production",
+      "stars_approx": null,
+      "commits_scanned": 1841,
+      "revert_commits": 12,
+      "fix_commits": 442,
+      "model_or_prompt_commits": 0,
+      "hotspot_files_total": 285,
+      "detected_runners": [
+        "go-test"
+      ],
+      "top_hotspot": "internal/handler/handler.go",
+      "top_hotspot_reverts": 3,
+      "top_hotspot_fixes": 39
+    },
+    {
+      "repo": "unigox/verification-service",
+      "kind": "production",
+      "stars_approx": null,
+      "commits_scanned": 985,
+      "revert_commits": 6,
+      "fix_commits": 310,
+      "model_or_prompt_commits": 14,
+      "hotspot_files_total": 151,
+      "detected_runners": [
+        "jest"
+      ],
+      "top_hotspot": "README.md",
+      "top_hotspot_reverts": 4,
+      "top_hotspot_fixes": 23
+    }
+  ]
+}
