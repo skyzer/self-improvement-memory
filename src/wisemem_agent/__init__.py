@@ -11,6 +11,7 @@ from .hooks import (
     SESSION_START_SCHEMA,
     build_agents_md_block,
     build_hook_config,
+    build_skill_md,
     format_claude_hook_output,
     format_codex_hook_output,
     format_gemini_hook_output,
@@ -20,6 +21,8 @@ from .hooks import (
     session_start,
     write_agents_md,
     write_hook_config,
+    write_skill_file,
+    write_skill_md,
 )
 from .record import record_measurement
 from .sync import SYNC_SCHEMA, sync_store
@@ -35,6 +38,7 @@ __all__ = [
     "UPGRADE_PLAN_SCHEMA",
     "build_agents_md_block",
     "build_hook_config",
+    "build_skill_md",
     "build_upgrade_plan",
     "detect_runtime",
     "discover_agents",
@@ -52,4 +56,6 @@ __all__ = [
     "sync_store",
     "write_agents_md",
     "write_hook_config",
+    "write_skill_file",
+    "write_skill_md",
 ]

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0
+
+First stable public release of **Wise Memory — Self-Improvement Memory (`wisemem`)**: expands automatic harness & model discovery across **15 coding-agent ecosystems** (including **OpenClaw**, **Hermes**, **Pi**, **OpenCode**, **Goose**, **Kimi Code**, **Grok CLI**, **Claude Code**, **Codex**, **Gemini CLI**, **Antigravity / Gemini Neon**, **Cursor**, **Windsurf**, **Continue**, and **Aider**, plus generic model env vars for any other/future agent or provider) and adds safe, idempotent global `SKILL.md` auto-wiring for skill-first open-source harnesses. Core `wisemem` remains strictly store-only with zero external dependencies.
+
+### Added
+
+- **Universal OSS & multi-provider harness/model auto-discovery (`src/wisemem_agent/detect.py`):**
+  - Stdlib O(n) JSON5 subset reader (comments, single-quoted strings, line continuations, `\xHH`, trailing commas, unquoted keys, hex/leading-decimal/special numbers) for **OpenClaw** (`~/.openclaw/openclaw.json` `agents.defaults.model.primary` & `agents.list`) and **OpenCode** (`opencode.json` / `opencode.jsonc`, honoring `XDG_CONFIG_HOME`).
+  - Zero-dependency stdlib YAML model extractor (strict double-quoted escape decoding via `json.loads`, rejecting unrecognized escapes rather than mangling names) for **Hermes** (`~/.hermes/config.yaml` `model.{provider,default}` + inline flow maps), **Goose** (`$XDG_CONFIG_HOME/goose/config.yaml`), and **Aider** (`~/.aider.conf.yml`).
+  - TOML & JSON readers for **Kimi Code** (`~/.kimi-code/config.toml` / `~/.kimi/config.toml`), **Grok CLI** (`~/.grok/config.toml`), **Pi** (`~/.pi/agent/settings.json` / `PI_CODING_AGENT_DIR`), **Cursor**, and **Continue** (plus `CONTINUE_SESSION_ID`/`CONTINUE_MODEL` env support). Where a harness does not pass a live session model via hook stdin or env vars, `detect_runtime` falls back to its configured default model in local config (`source: "home-config"`) unless `--model` / `WISEMEM_MODEL` is supplied.
+  - Generic model env var fallback (`AGENT_MODEL`, `LLM_MODEL`, `ANTHROPIC_MODEL`, `OPENAI_MODEL`, `OPENROUTER_MODEL`, `OLLAMA_MODEL`, `DEEPSEEK_MODEL`, `QWEN_MODEL`, `XAI_MODEL`, `MISTRAL_MODEL`, `BEDROCK_MODEL`, `VERTEX_MODEL`) so any local, open-weights, or future agent works without harness-specific code.
+- **Safe `SKILL.md` generator & installer (`build_skill_md`, `write_skill_file`, `write_skill_md`, `hook-config --target skill-md`):**
+  - `wisemem-agent init --scope global|both --apply` automatically installs/updates `<skills-dir>/wisemem/SKILL.md` for installed **OpenClaw**, **Hermes**, **Pi**, **OpenCode**, and **Goose** harnesses (creating missing non-symlink harness/skills directories under existing ancestors, or reporting an explicit `skipped` action with reason if an ancestor is missing or symlinked) alongside native hooks for Claude Code, Codex, and Gemini CLI and universal `AGENTS.md`.
+  - Uses `dir_fd` + `O_NOFOLLOW` + directory `flock` + best-effort SHA-256 concurrent-edit check (external editors that do not share the directory `flock` can still race with atomic `os.replace`), refuses to overwrite unrelated non-wisemem files, preserves all existing frontmatter and trailing user notes on updates (replacing only the fenced `<!-- wisemem:start --> ... <!-- wisemem:end -->` block), and never duplicates YAML frontmatter.
+
 ## 0.7.0
 
 Adds harness-agnostic runtime model detection & installed-agent auto-discovery across **Claude Code**, **Codex**, **Gemini CLI**, **Antigravity (Gemini Neon)**, and universal **`AGENTS.md`**, upgrades pre-edit and session-start hooks to **zero-noise compact risk-only gating** (0 bytes when clean), adds automatic model-stamping (`wisemem-agent record`), and makes `wisemem-agent upgrade-plan` work automatically without requiring `--reference`. Core `wisemem` remains strictly store-only (never touches `$HOME` or `AGENTS.md`).

@@ -38,7 +38,7 @@ When that record is missing, three failure modes repeat across teams and coding-
 > **Engineer:** We're upgrading our support agent from `model-a` to `model-b`. Which of our old prompt guards are still needed, and which were only workarounds for `model-a`?
 
 * **Without Wise Memory:** Prompts accumulate guards indefinitely because nobody knows which case a rule protected or which model it was measured against.
-* **With Wise Memory:** After recording one measured attempt on `model-b`, `wisemem audit --reference <model-b-attempt-id>` compares every recorded kept attempt's `evaluator`, `benchmark`, `instrument`, and `labels` separately against that explicit reference attempt and lists which kept attempts were measured in a different setting — along with their files and the cases fixed in those earlier runs.
+* **With Wise Memory:** `wisemem-agent record` stamps `(harness, model, effort)` from `--model` / `WISEMEM_MODEL`, hook stdin payloads, harness/provider env vars, or the harness's configured default model across 15+ coding agents (Claude Code, Codex, Gemini CLI, Antigravity, OpenClaw, Hermes, Pi, OpenCode, Goose, Kimi Code, Grok CLI, Cursor, Windsurf, Continue, Aider, or generic model env vars; pass `--model` / `WISEMEM_MODEL` if an ephemeral in-session `/model` override is not reflected in env/config). When you switch models, `wisemem-agent session-start` and `wisemem-agent upgrade-plan` automatically detect kept workarounds verified only under older models (or use core `wisemem audit --reference <model-b-attempt-id>` to compare against an explicit measured reference attempt).
 
 ---
 

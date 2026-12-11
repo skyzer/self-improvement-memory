@@ -23,6 +23,7 @@ from .detect import discover_agents, format_discover_text
 from .hooks import (
     build_agents_md_block,
     build_hook_config,
+    build_skill_md,
     format_claude_hook_output,
     format_codex_hook_output,
     format_gemini_hook_output,
@@ -32,6 +33,7 @@ from .hooks import (
     session_start,
     write_agents_md,
     write_hook_config,
+    write_skill_file,
 )
 from .record import record_measurement
 from .sync import sync_store
@@ -75,10 +77,10 @@ def parser() -> argparse.ArgumentParser:
     ini.add_argument("--no-fail-open", action="store_true", help="omit --fail-open from generated hook commands")
     ini.add_argument("--output", choices=("text", "json"), default="text")
 
-    hc = sub.add_parser("hook-config", help="print (or explicitly write) opt-in hook/MCP/AGENTS.md config for a coding agent")
-    hc.add_argument("--target", choices=("claude-code", "codex", "codex-hooks", "gemini", "agents-md", "all"), default="claude-code")
+    hc = sub.add_parser("hook-config", help="print (or explicitly write) opt-in hook/MCP/AGENTS.md/SKILL.md config for a coding agent")
+    hc.add_argument("--target", choices=("claude-code", "codex", "codex-hooks", "gemini", "agents-md", "skill-md", "all"), default="claude-code")
     hc.add_argument("--no-fail-open", action="store_true", help="omit --fail-open from generated hook commands")
-    hc.add_argument("--write", type=Path, default=None, help="explicitly merge snippet into this JSON settings or AGENTS.md file")
+    hc.add_argument("--write", type=Path, default=None, help="explicitly merge snippet into this JSON settings, AGENTS.md, or SKILL.md file")
 
     rec = sub.add_parser("record", help="measure an attempt while auto-stamping active harness & model labels")
     rec.add_argument("attempt", help="attempt id from `wisemem predict`")
@@ -239,6 +241,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                     sys.stdout.write(json.dumps(written, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
                 else:
                     sys.stdout.write(block)
+                return 0
+            if args.target == "skill-md":
+                skill_doc = build_skill_md(store=str(args.store))
+                if args.write is not None:
+                    written = write_skill_file(args.write, skill_doc)
+                    sys.stdout.write(json.dumps(written, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+                else:
+                    sys.stdout.write(skill_doc)
                 return 0
             snippet = build_hook_config(target=args.target, store=str(args.store), fail_open=not args.no_fail_open)
             if args.write is not None:

@@ -36,7 +36,7 @@ from .core import (
 from .readers import EVAL_SCHEMA, read_eval_json, read_junit
 from .scan import SCAN_SCHEMA, format_scan_markdown, format_scan_text, scan_repo
 
-__version__ = "0.7.0"
+__version__ = "1.0.0"
 WisememError = SimError
 __all__ = [
     "AUDIT_SCHEMA",

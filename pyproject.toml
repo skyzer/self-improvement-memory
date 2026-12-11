@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wisemem"
-version = "0.7.0"
+version = "1.0.0"
 description = "Wise Memory — Self-Improvement Memory: zero-dependency, harness-agnostic experiment & automatic model-switch memory layer for coding agents (after arXiv:2611.18856)"
 readme = "README.md"
 license = {text = "MIT"}
@@ -14,7 +14,7 @@ authors = [
 ]
 keywords = ["experiment-log", "evals", "testing", "junit", "ai-agents", "harness-optimization", "wisemem", "wise-memory"]
 classifiers = [
-  "Development Status :: 4 - Beta",
+  "Development Status :: 5 - Production/Stable",
   "Intended Audience :: Developers",
   "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3.11",

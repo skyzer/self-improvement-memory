@@ -8,10 +8,11 @@ Explicit filesystem authority (strictly opt-in inside ``wisemem_agent`` — core
   actionable risk / model-switch drift applies.
 - ``build_hook_config`` and ``build_agents_md_block`` write nothing (every
   shell argument is quoted via ``shlex.quote``).
-- ``write_hook_config`` and ``write_agents_md`` write ONLY to the explicitly
-  named target file, refusing symlinked ancestors/targets via ``dir_fd`` +
-  ``O_NOFOLLOW``, preserving opened file permissions, checking for concurrent
-  edits under directory ``flock``, and replacing atomically.
+- ``write_hook_config``, ``write_agents_md``, ``write_skill_file``, and
+  ``write_skill_md`` write ONLY to the explicitly named target file, refusing
+  symlinked ancestors/targets via ``dir_fd`` + ``O_NOFOLLOW``, preserving
+  opened file permissions, performing best-effort concurrent-edit detection
+  under directory ``flock``, and replacing atomically.
 - ``init_agent_integrations`` is dry-run by default and writes ONLY when
   ``apply=True`` is explicitly passed.
 """
@@ -434,6 +435,7 @@ def pre_edit(
         if runtime is not None
         else detect_runtime(
             stdin_payload=parsed_payload,
+            repo_root=root,
             model_override=model_override,
             harness_override=harness_override,
             allow_home_config=allow_home_config,
@@ -570,19 +572,20 @@ def session_start(
             if isinstance(parsed, Mapping):
                 parsed_payload = parsed
 
+    payload_root = _payload_cwd(parsed_payload)
+    effective_store = _resolve_hook_store(store, payload_root) if payload_root is not None else store
+
     detected = (
         dict(runtime)
         if runtime is not None
         else detect_runtime(
             stdin_payload=parsed_payload,
+            repo_root=payload_root,
             model_override=model_override,
             harness_override=harness_override,
             allow_home_config=allow_home_config,
         )
     )
-
-    payload_root = _payload_cwd(parsed_payload)
-    effective_store = _resolve_hook_store(store, payload_root) if payload_root is not None else store
 
     if _store_absent(effective_store):
         return {
@@ -804,16 +807,29 @@ def build_agents_md_block(*, store: str = "sim-log") -> str:
         _MARKER_START,
         "## Wise Memory (`wisemem`) — Automatic Model-Switch & Regression Guard",
         "",
-        "Low-noise workflow (native hooks cover Claude Code, Gemini CLI, and Codex startup; this block covers Antigravity, Cursor, OpenCode, Windsurf, and Codex per-file edits):",
+        "Low-noise workflow (native hooks cover Claude Code, Gemini CLI, and Codex startup; this block covers OpenClaw, Hermes, Antigravity, Pi, Kimi, Grok, Goose, Cursor, OpenCode, Windsurf, and Codex per-file edits):",
         f"- **Startup index (quiet when clean):** if `{store}/` exists and a `SessionStart`/`BeforeAgent` hook did not already inject Wise Memory output, run once at session start:",
         f"  `wisemem-agent --store {q_store} session-start --fail-open`",
         "  (Auto-detects the active harness & model; prints nothing when clean, or lists model-switch drift, unresolved regression traps, and the exact `Flagged files` in the store.)",
-        f"- **Targeted pre-edit check on flagged files:** if your harness lacks a native `PreToolUse`/`BeforeTool` hook (e.g. Codex, Antigravity, Cursor, OpenCode), check the `Flagged files` line from `session-start`: if it is a complete list, run `wisemem-agent --store {q_store} pre-edit --file <path> --fail-open` only before editing listed files (or after a failed edit); if it says `TRUNCATED`, run `wisemem-agent --store {q_store} session-start --output json` for the full list or run `pre-edit` before editing unlisted files. Do **not** run manual `wisemem why` on unflagged files when tests are local.",
+        f"- **Targeted pre-edit check on flagged files:** if your harness lacks a native `PreToolUse`/`BeforeTool` hook (e.g. Codex, OpenClaw, Hermes, Antigravity, Pi, Cursor, OpenCode), check the `Flagged files` line from `session-start`: if it is a complete list, run `wisemem-agent --store {q_store} pre-edit --file <path> --fail-open` only before editing listed files (or after a failed edit); if it says `TRUNCATED`, run `wisemem-agent --store {q_store} session-start --output json` for the full list or run `pre-edit` before editing unlisted files. Do **not** run manual `wisemem why` on unflagged files when tests are local.",
         f"- **Recording test-measured fixes or dropped attempts:** use `wisemem-agent --store {q_store} record <attempt-id> --results <after> --baseline <before> [--format junit|go-test|node-test|eval-json] --kept|--dropped --note \"<why>\"` so your active harness & model are stamped automatically for future model switches.",
         f"- **Strict coexistence:** `{store}/` is an experiment log only; never modify `MEMORY.md`, Mem0, Honcho, Zep, Letta, `claude-mem`, or any other memory store.",
         _MARKER_END,
         "",
     ])
+
+
+def build_skill_md(*, store: str = "sim-log") -> str:
+    """Return a standard SKILL.md for OpenClaw, Hermes, Pi, OpenCode, Goose and other skill-based agents."""
+
+    frontmatter = "\n".join([
+        "---",
+        "name: wisemem",
+        "description: Wise Memory (wisemem) — automatic model-switch & regression experiment guard for test-measured edits. Low-noise startup index + targeted pre-edit warnings + auto-model-stamped recording. Coexists with any memory layer without modifying it.",
+        "---",
+        "",
+    ])
+    return frontmatter + build_agents_md_block(store=store)
 
 
 def build_hook_config(*, target: str, store: str = "sim-log", fail_open: bool = True) -> dict[str, Any]:
@@ -878,6 +894,8 @@ def build_hook_config(*, target: str, store: str = "sim-log", fail_open: bool = 
         }
     if target == "agents-md":
         return {"agents_md": build_agents_md_block(store=store)}
+    if target == "skill-md":
+        return {"skill_md": build_skill_md(store=store)}
     if target == "all":
         return {
             "claude-code": build_hook_config(target="claude-code", store=store, fail_open=fail_open),
@@ -885,9 +903,10 @@ def build_hook_config(*, target: str, store: str = "sim-log", fail_open: bool = 
             "codex-hooks": build_hook_config(target="codex-hooks", store=store, fail_open=fail_open),
             "gemini": build_hook_config(target="gemini", store=store, fail_open=fail_open),
             "agents-md": build_agents_md_block(store=store),
+            "skill-md": build_skill_md(store=store),
         }
     raise SimError(
-        f"unsupported hook-config target {target!r}; choose 'claude-code', 'codex', 'codex-hooks', 'gemini', 'agents-md', or 'all'"
+        f"unsupported hook-config target {target!r}; choose 'claude-code', 'codex', 'codex-hooks', 'gemini', 'agents-md', 'skill-md', or 'all'"
     )
 
 
@@ -1173,6 +1192,149 @@ def _ensure_single_child_dir(parent: Path, child_name: str) -> Path:
     return parent / child_name
 
 
+def write_skill_file(skill_path: Path, content: str) -> dict[str, Any]:
+    """Safely create or idempotently update a Wise Memory ``SKILL.md`` without duplicating YAML frontmatter.
+
+    Refuses symlinks/non-regular files, refuses to overwrite an existing non-empty file that does
+    not contain Wise Memory markers, preserves all existing frontmatter and trailing custom user
+    notes on updates (replacing only the fenced ``<!-- wisemem:start --> ... <!-- wisemem:end -->``
+    block), performs best-effort concurrent-edit detection under directory ``flock`` (external
+    editors that do not share the directory ``flock`` can still race with atomic replacement),
+    and replaces atomically.
+    """
+
+    clean_content = content.strip() + "\n"
+    if not clean_content.startswith("---\n"):
+        raise SimError("SKILL.md content must start with YAML frontmatter ('---')")
+    if clean_content.count(_MARKER_START) != 1 or clean_content.count(_MARKER_END) != 1:
+        raise SimError("SKILL.md content must contain a single wisemem start/end marker pair")
+    c_start = clean_content.index(_MARKER_START)
+    c_end = clean_content.find(_MARKER_END, c_start)
+    if c_end == -1:
+        raise SimError("SKILL.md content has inverted wisemem markers")
+    inner_block = clean_content[c_start : c_end + len(_MARKER_END)] + "\n"
+
+    target = skill_path if skill_path.is_absolute() else (Path.cwd() / skill_path)
+    if not target.name or target.name in (".", ".."):
+        raise SimError(f"{skill_path} is not a valid file path")
+    try:
+        parent_fd = _open_dir_chain(target.parent)
+    except FileNotFoundError as exc:
+        raise SimError(f"parent directory {skill_path.parent} does not exist; create it first") from exc
+
+    file_mode = 0o644
+    tmp_name = f".{target.name}.{uuid.uuid4().hex[:8]}.tmp"
+    created_tmp = False
+    try:
+        if fcntl is not None:
+            fcntl.flock(parent_fd, fcntl.LOCK_EX)
+        existing_text = ""
+        pre_sha = ""
+        try:
+            st = os.lstat(target.name, dir_fd=parent_fd)
+        except FileNotFoundError:
+            st = None
+        if st is not None:
+            if stat.S_ISLNK(st.st_mode):
+                raise SimError(f"{skill_path} is a symbolic link; refusing to overwrite")
+            if not stat.S_ISREG(st.st_mode):
+                raise SimError(f"{skill_path} is not a regular file")
+            try:
+                rfd = os.open(target.name, _NOFOLLOW_READ, dir_fd=parent_fd)
+            except OSError as exc:
+                if exc.errno == errno.ELOOP:
+                    raise SimError(f"{skill_path} is a symbolic link; refusing to overwrite") from exc
+                raise
+            with os.fdopen(rfd, "rb") as handle:
+                fst = os.fstat(handle.fileno())
+                if not stat.S_ISREG(fst.st_mode):
+                    raise SimError(f"{skill_path} is not a regular file")
+                file_mode = stat.S_IMODE(fst.st_mode)
+                raw = handle.read(MAX_HOOK_STDIN_BYTES + 1)
+            if len(raw) > MAX_HOOK_STDIN_BYTES:
+                raise SimError(f"{skill_path} exceeds maximum supported file size ({MAX_HOOK_STDIN_BYTES} bytes)")
+            pre_sha = hashlib.sha256(raw).hexdigest()
+            try:
+                existing_text = raw.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise SimError(f"{skill_path} is not valid UTF-8: {exc}") from exc
+
+        if not existing_text.strip():
+            new_text = clean_content
+            action = "created"
+        else:
+            start_count = existing_text.count(_MARKER_START)
+            end_count = existing_text.count(_MARKER_END)
+            if start_count == 0 and end_count == 0:
+                raise SimError(f"{skill_path} already exists without wisemem markers; refusing to overwrite unrelated file")
+            if start_count > 1 or end_count > 1 or start_count != end_count:
+                raise SimError(f"{skill_path} has malformed or duplicate wisemem markers; fix them before writing")
+            start_idx = existing_text.index(_MARKER_START)
+            end_pos = existing_text.find(_MARKER_END, start_idx)
+            if end_pos == -1:
+                raise SimError(f"{skill_path} has inverted wisemem markers; fix them before writing")
+            end_idx = end_pos + len(_MARKER_END)
+            if end_idx < len(existing_text) and existing_text[end_idx] == "\n":
+                end_idx += 1
+            # Always preserve existing frontmatter (including user-added fields such as license,
+            # compatibility, or custom descriptions) and trailing user notes on update.
+            new_text = existing_text[:start_idx] + inner_block + existing_text[end_idx:]
+            action = "updated"
+
+        if new_text == existing_text:
+            return {"path": str(skill_path), "changed": False, "action": "unchanged"}
+
+        # Stage the replacement file first, then run the best-effort concurrent-edit check
+        # immediately before os.replace to minimize the non-locked writer race window.
+        wfd = os.open(tmp_name, _NOFOLLOW_CREATE, file_mode, dir_fd=parent_fd)
+        created_tmp = True
+        try:
+            os.fchmod(wfd, file_mode)
+        except OSError:
+            pass
+        with os.fdopen(wfd, "wb") as handle:
+            handle.write(new_text.encode("utf-8"))
+
+        try:
+            check_fd = os.open(target.name, _NOFOLLOW_READ, dir_fd=parent_fd)
+        except FileNotFoundError:
+            cur_sha = ""
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                raise SimError(f"{skill_path} became a symbolic link; aborting write") from exc
+            raise
+        else:
+            with os.fdopen(check_fd, "rb") as handle:
+                if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                    raise SimError(f"{skill_path} is no longer a regular file; aborting write")
+                cur_sha = hashlib.sha256(handle.read(MAX_HOOK_STDIN_BYTES + 1)).hexdigest()
+        if cur_sha != pre_sha:
+            raise SimError(f"{skill_path} changed concurrently; aborting write")
+
+        os.replace(tmp_name, target.name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
+        created_tmp = False
+        return {"path": str(skill_path), "changed": True, "action": action}
+    finally:
+        if created_tmp:
+            try:
+                os.unlink(tmp_name, dir_fd=parent_fd)
+            except OSError:
+                pass
+        if fcntl is not None:
+            try:
+                fcntl.flock(parent_fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+        os.close(parent_fd)
+
+
+def write_skill_md(skills_root: Path, content: str) -> dict[str, Any]:
+    """Safely install or update ``<skills_root>/wisemem/SKILL.md`` via ``dir_fd`` + ``O_NOFOLLOW``."""
+
+    skill_dir = _ensure_single_child_dir(skills_root, "wisemem")
+    return write_skill_file(skill_dir / "SKILL.md", content)
+
+
 def init_agent_integrations(
     *,
     repo_root: Path | None = None,
@@ -1184,7 +1346,7 @@ def init_agent_integrations(
     apply: bool = False,
     fail_open: bool = True,
 ) -> dict[str, Any]:
-    """Auto-discover installed coding agents and plan (or apply) zero-noise hooks + AGENTS.md."""
+    """Auto-discover installed coding agents and plan (or apply) zero-noise hooks, skills & AGENTS.md."""
 
     if scope not in ("project", "global", "both"):
         raise SimError(f"unsupported init scope {scope!r}; choose 'project', 'global', or 'both'")
@@ -1194,6 +1356,7 @@ def init_agent_integrations(
     discovery = discover_agents(repo_root=root, home=resolved_home, env=env, path_env=path_env)
     installed = {a["id"]: a for a in discovery["agents"] if a["installed"]}
     md_block = build_agents_md_block(store=store)
+    skill_content = build_skill_md(store=store)
 
     planned_ops: list[dict[str, Any]] = []
 
@@ -1269,9 +1432,90 @@ def init_agent_integrations(
                 planned_ops.append({"kind": "agents-md", "target": "antigravity", "ensure_dir": (g_md.parent.parent, g_md.parent.name), "path": g_md})
                 seen_paths.add(g_md)
 
+        # Auto-wire standard SKILL.md for installed skill-first open-source harnesses
+        # (OpenClaw, Hermes, Pi, OpenCode, Goose). Create up to 3 missing non-symlink
+        # directory levels inside an existing ancestor (e.g. ~/.openclaw/skills,
+        # ~/.pi/agent/skills, ~/.config/opencode/skills); never silently skip — report
+        # an explicit skipped action if an ancestor is missing or symlinked.
+        for agent_id in ("openclaw", "hermes", "pi", "opencode", "goose"):
+            if agent_id not in installed:
+                continue
+            sdir_raw = installed[agent_id].get("global_skill_dir")
+            if not sdir_raw:
+                continue
+            sdir = Path(sdir_raw)
+            skill_file = sdir / "wisemem" / "SKILL.md"
+            if skill_file in seen_paths:
+                continue
+            seen_paths.add(skill_file)
+
+            ensure_chain: list[tuple[Path, str]] = []
+            cur = sdir
+            skip_reason: str | None = None
+            for _ in range(4):
+                if cur.is_symlink():
+                    skip_reason = f"{cur} is a symbolic link"
+                    break
+                if cur.is_dir():
+                    break
+                if cur.exists():
+                    skip_reason = f"{cur} is not a directory"
+                    break
+                parent = cur.parent
+                if parent == cur:
+                    skip_reason = f"missing ancestor for {sdir}"
+                    break
+                ensure_chain.append((parent, cur.name))
+                cur = parent
+            else:
+                if not cur.is_dir() or cur.is_symlink():
+                    skip_reason = f"ancestor directory {cur} does not exist"
+
+            # Verify the full existing ancestor chain via component-by-component O_NOFOLLOW traversal
+            # (and check any existing wisemem/ or SKILL.md entry) so a symlinked ancestor like
+            # `~/.config -> /elsewhere` reports a clean skipped action instead of aborting apply.
+            if skip_reason is None:
+                try:
+                    anc_fd = _open_dir_chain(cur)
+                    os.close(anc_fd)
+                except (SimError, OSError) as exc:
+                    skip_reason = str(exc)
+            if skip_reason is None and (sdir / "wisemem").is_symlink():
+                skip_reason = f"{sdir / 'wisemem'} is a symbolic link"
+            if skip_reason is None and skill_file.is_symlink():
+                skip_reason = f"{skill_file} is a symbolic link"
+
+            if skip_reason is not None:
+                planned_ops.append({
+                    "kind": "skill-md",
+                    "target": agent_id,
+                    "path": skill_file,
+                    "skip_reason": skip_reason,
+                })
+                continue
+
+            ensure_chain.reverse()
+            planned_ops.append({
+                "kind": "skill-md",
+                "target": agent_id,
+                "ensure_dirs": ensure_chain,
+                "skills_root": sdir,
+                "path": skill_file,
+            })
+
     results: list[dict[str, Any]] = []
     for op in planned_ops:
         path: Path = op["path"]
+        if op.get("skip_reason"):
+            results.append({
+                "kind": op["kind"],
+                "target": op["target"],
+                "path": str(path),
+                "status": "skipped",
+                "changed": False,
+                "reason": op["skip_reason"],
+            })
+            continue
         if not apply:
             results.append({
                 "kind": op["kind"],
@@ -1283,8 +1527,20 @@ def init_agent_integrations(
         if "ensure_dir" in op:
             p_parent, child = op["ensure_dir"]
             _ensure_single_child_dir(p_parent, child)
+        if "ensure_dirs" in op:
+            for p_parent, child in op["ensure_dirs"]:
+                _ensure_single_child_dir(p_parent, child)
         if op["kind"] == "agents-md":
             res = write_agents_md(path, md_block)
+            results.append({
+                "kind": op["kind"],
+                "target": op["target"],
+                "path": res["path"],
+                "status": res["action"],
+                "changed": res["changed"],
+            })
+        elif op["kind"] == "skill-md":
+            res = write_skill_md(op["skills_root"], skill_content)
             results.append({
                 "kind": op["kind"],
                 "target": op["target"],
@@ -1322,7 +1578,8 @@ def format_init_text(report: Mapping[str, Any]) -> str:
         "",
     ]
     for act in report["actions"]:
-        lines.append(f"- [{act['status']}] ({act['target']}) {act['path']}")
+        reason_txt = f" ({act['reason']})" if act.get("reason") else ""
+        lines.append(f"- [{act['status']}] ({act['target']}) {act['path']}{reason_txt}")
     if not report["applied"]:
         lines += [
             "",

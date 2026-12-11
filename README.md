@@ -21,17 +21,17 @@ In ~2 seconds on any existing git repository, `wisemem scan` prints:
 Then wire every installed coding agent on your machine automatically with **zero manual model flags** (dry-run by default; pass `--apply` to write):
 
 ```bash
-wisemem-agent discover                  # read-only: detects Claude Code, Codex, Gemini CLI, Antigravity, Cursor, OpenCode & active models
+wisemem-agent discover                  # read-only: detects Claude Code, Codex, Gemini CLI, Antigravity, OpenClaw, Hermes, Pi, OpenCode, Goose, Kimi, Grok, Cursor, Windsurf, Continue, Aider & active models
 wisemem-agent init --apply              # wires universal AGENTS.md + project-local zero-noise hooks for detected agents
-wisemem-agent init --scope both --apply # also wires global ~/.claude, ~/.codex, ~/.gemini hooks & instructions
+wisemem-agent init --scope both --apply # also wires global hooks (~/.claude, ~/.codex, ~/.gemini) + SKILL.md (OpenClaw, Hermes, Pi, OpenCode, Goose)
 ```
 
-From that point on, switching between **Claude Code**, **Codex**, **Gemini CLI**, **Antigravity (Gemini Neon)**, and `AGENTS.md`-compatible tools works without manual model flags:
-- **Automatic model-switch & upgrade detection:** `wisemem-agent record` auto-stamps the active `(harness, model, effort)` on recorded measurements. When you switch models or harnesses later, `wisemem-agent session-start`, `wisemem-agent pre-edit`, and `wisemem-agent upgrade-plan` (no `--reference` required) detect kept workarounds that carry a different recorded `model` label/instrument and have not yet been re-verified by a strictly later clean kept run under the active model.
-- **Low-noise / risk-only gating by default (v0.7.0 design change):** directly targets the two overhead causes measured in our v0.5–v0.6 benchmarks (not yet re-benchmarked separately) — (1) removes routine manual `wisemem why` lookups on unflagged files, and (2) `pre-edit` & `session-start` emit **0 bytes** (`{}` for Gemini JSON hooks) when `./sim-log` is absent or no dropped attempts, audit-flagged kept attempts, or unverified cross-model drift apply.
-- **Native hooks vs. instruction-file guidance:** Claude Code (`SessionStart` + `PreToolUse`), Gemini CLI (`BeforeAgent` + `BeforeTool`), and Codex (`SessionStart`) run native hooks automatically; Antigravity, Cursor, OpenCode, Windsurf, and Codex per-file edits rely on `AGENTS.md` / `GEMINI.md` plus the `Flagged files` index emitted by `session-start` (coverage on instruction-file-only harnesses depends on the agent following `AGENTS.md`).
+From that point on, switching between **Claude Code**, **Codex**, **Gemini CLI**, **Antigravity (Gemini Neon)**, **OpenClaw**, **Hermes**, **Pi**, **OpenCode**, **Goose**, **Kimi Code**, **Grok CLI**, **Cursor**, **Windsurf**, **Continue**, **Aider**, or any other model/agent (via generic env vars like `OLLAMA_MODEL`, `OPENROUTER_MODEL`, `DEEPSEEK_MODEL`, `QWEN_MODEL`, `XAI_MODEL`, `AGENT_MODEL`, `LLM_MODEL`, `WISEMEM_MODEL`) works without manual model flags:
+- **Automatic model-switch & upgrade detection:** `wisemem-agent record` stamps `(harness, model, effort)` using `--model` / `WISEMEM_MODEL` override → hook stdin `model` payload (when the harness supplies one) → harness/provider env vars → the harness's configured default model in local config (`source: "home-config"`; if an ephemeral in-session `/model` switch neither updates config/env nor passes stdin `model`, pass `--model` or `WISEMEM_MODEL`). When you switch models or harnesses later, `wisemem-agent session-start`, `wisemem-agent pre-edit`, and `wisemem-agent upgrade-plan` (no `--reference` required) detect kept workarounds that carry a different recorded `model` label/instrument and have not yet been re-verified by a strictly later clean kept run under the detected model.
+- **Low-noise / risk-only gating by default:** removes routine manual `wisemem why` lookups on unflagged files, and `pre-edit` & `session-start` emit **0 bytes** (`{}` for Gemini JSON hooks) when `./sim-log` is absent or no dropped attempts, audit-flagged kept attempts, or unverified cross-model drift apply (designed directly from the overhead causes measured in the 86-trial benchmark below; the risk-only filter itself has not been separately re-benchmarked).
+- **Native hooks vs. skill & instruction-file guidance:** Claude Code (`SessionStart` + `PreToolUse`), Gemini CLI (`BeforeAgent` + `BeforeTool`), and Codex (`SessionStart`) run native hooks automatically; OpenClaw, Hermes, Pi, OpenCode, and Goose get an auto-wired `wisemem/SKILL.md` under their global skills directory; Antigravity, Kimi Code, Grok CLI, Cursor, Windsurf, Continue, Aider, and Codex per-file edits rely on `AGENTS.md` / `GEMINI.md` plus the `Flagged files` index emitted by `session-start` (coverage on skill/instruction-only harnesses depends on the agent following its skill or `AGENTS.md`).
 - **Pre-existing red tests vs. new regressions:** `wisemem measure` / `wisemem-agent record` and `wisemem check --fail-on-regression` separate new regressions from already-red tests automatically.
-- **Re-runnable agent discovery:** re-running `wisemem-agent init --apply` after installing a newly supported harness discovers and wires it idempotently.
+- **Re-runnable agent discovery:** re-running `wisemem-agent init --scope both --apply` after installing a newly supported harness discovers and wires it idempotently.
 
 ## Works Alongside Mem0, Honcho, Zep, Letta, Hindsight, LangMem, Supermemory, Cognee, claude-mem, OpenMemory & Any Other Memory Solution
 
@@ -62,7 +62,7 @@ Measured across **86 isolated `codex exec` runs** (`gpt-6.1-terra`): **16 trials
 
 **What worked:**
 
-- **Real OpenClaw (`openclaw/openclaw#213381`, 396k★) selected target+regression replay** → **0/2 (0%, incl. 1 timeout) → 1/2 (50%) all-trial pass** (`0/1 → 1/2` evaluated-only), **50% → 100% target pass**, **50% → 0% timeouts**, **-44.4% shell calls (`18 → 10`)**, **-24.2% total tokens (`1.26M → 955k`)**, **-15.5% wall time** (overall across all 16 real-OSS trials: **6/8 (75.0%) → 7/8 (87.5%) all-trial pass**, **6/7 (85.7%) → 7/8 (87.5%) evaluated-only**, **87.5% → 100% target pass**, **-4.7% shell calls**)
+- **Real OpenClaw (`openclaw/openclaw#213381`, 396k★) selected target+regression replay** → **0/2 (0%, incl. 1 timeout) → 1/2 (50%) all-trial pass** (`0/1 → 1/2` evaluated-only), **50% → 100% target pass**, **50% → 0% timeouts**, **-44.4% shell calls (`18 → 10`)**, **-24.2% total tokens (`1.26M → 955k`)**, **-15.5% wall time on completed runs** (`177.8s → 150.2s`; 1 completed baseline vs. 2 treated, baseline timed out on trial 2) (overall across all 16 real-OSS trials: **6/8 (75.0%) → 7/8 (87.5%) all-trial pass**, **6/7 (85.7%) → 7/8 (87.5%) evaluated-only**, **87.5% → 100% target pass**, **-4.7% shell calls**)
 - **Pre-edit briefing (curated failure notes) on proprietary held-out CI rules** (70-trial Track 3) → **40% → 100% pass (+60pp)**, **60% → 0% tracked regression-test failures**, **20% → 90% single-test-run passes**, **-19.7% total tokens**, **-33.3% shell calls**, **-9.2% wall time**
 - **Pre-edit briefing on local full test suites** (70-trial Track 1) → **90% → 100% single-test-run passes (+10pp)**, **-23.3% shell calls**, **-11.4% output tokens**, **-9.5% total tokens**, **-10.2% wall time**
 - **Real public Python OSS token savings on Pydantic (`#13890`, 30k★) & HTTPX (`#2523`, 16k★)** → **-9.1% total tokens** on Pydantic and **-2.2% total tokens** on HTTPX (both 100% pass)
@@ -107,7 +107,7 @@ This is a log of experiments. It is **not** an agent memory and it does not stan
 
 - **Core CLI (`wisemem`):** writes **only** inside its store directory (`./sim-log` or `--store`), creates that one directory and nothing above it, refuses symlinked store directories or symlinked entries inside the store, makes zero network calls, and reads only the store and the two results files you name in `measure` or `check` (plus read-only git/manifest inspection inside a standalone git repository root when you explicitly run `wisemem scan`, rejecting `.git` files/alternates/config includes and isolating Git from global/system config, parent directories, and network/lazy fetches).
 - **No automatic hooks, servers, or migrations:** installing the package installs no hook, starts no server, and touches no existing memory or settings files.
-- **Opt-in companion tools (`v0.4.0`):** `wisemem-agent`, `wisemem-mcp`, `wisemem-convert`, `wisemem-server`, and the read-only GitHub Action (`action.yml`) are strictly opt-in and only perform the explicit actions you invoke (see the authority matrix in [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md)).
+- **Opt-in companion tools:** `wisemem-agent`, `wisemem-mcp`, `wisemem-convert`, `wisemem-server`, and the read-only GitHub Action (`action.yml`) are strictly opt-in and only perform the explicit actions you invoke (see the authority matrix in [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md)).
 
 A test in this repository (`NothingOutsideTheStoreTest`) runs every core CLI subcommand (success and refusal) with a fixture home directory full of memory and settings files (`MEMORY.md`, `CLAUDE.md`, `AGENTS.md`, agent settings, MCP configuration) and checks that every file under that home is byte-identical afterwards and that nothing was added outside the store. [Known limits](#known-limits) says what that test cannot show.
 
@@ -269,7 +269,10 @@ Each read-only command emits one JSON object on stdout when `--output json` is s
 | `sim.audit.v1` | `wisemem audit` | `schema`, `evaluator_filter`, `counts`, `reference`, `different_setting`, `flagged_kept`, `unmeasured`, `dropped_by_problem` |
 | `sim.tldr.v1` | `wisemem tldr` | `schema`, `query`, `counts`, `what_hurt_or_did_not_help`, `what_worked` |
 | `sim.scan.v1` | `wisemem scan` | `schema`, `repo`, `read_only`, `note`, `window`, `counts`, `detected_runners`, `hotspots`, `recent_reverts`, `next_steps` |
-| `sim.pre_edit.v1` | `wisemem-agent pre-edit` | `schema`, `files`, `matched_count`, `context`, `why` |
+| `sim.pre_edit.v1` | `wisemem-agent pre-edit` | `schema`, `mode`, `runtime`, `files`, `matched_count`, `risk_count`, `context`, `why` |
+| `sim.session_start.v1` | `wisemem-agent session-start` | `schema`, `runtime`, `store_exists`, `model_switch_detected`, `model_drift`, `unresolved_dropped_traps`, `flagged_files`, `flagged_files_truncated`, `context` |
+| `sim.discover.v1` | `wisemem-agent discover` | `schema`, `runtime`, `repo_root`, `installed_agents`, `unwired_installed_agents`, `agents`, `project_instruction_files` |
+| `sim.init.v1` | `wisemem-agent init` | `schema`, `scope`, `applied`, `store`, `runtime`, `installed_agents`, `actions` |
 | `sim.sync.v1` | `wisemem-agent sync` | `schema`, `remote`, `direction`, `dry_run`, `note`, `pushed`, `pulled`, `upgraded_remote`, `upgraded_local`, `unchanged`, `conflicts`, `ok` |
 | `sim.upgrade_plan.v1` | `wisemem-agent upgrade-plan` | `schema`, `store`, `evaluator_filter`, `reference`, `counts`, `unique_files`, `unique_fixed_cases`, `different_setting_from_reference`, `command_templates`, `flagged_kept_for_human_review` |
 
@@ -280,17 +283,23 @@ All companion tools reuse the core `wisemem` contracts and stdlib only. None run
 ### Coding-Agent Hooks & Model-Upgrade Workbench (`wisemem-agent`)
 
 ```bash
-# 1. Print (do not write) an opt-in Claude Code PreToolUse hook or Codex read-only MCP config
+# 1. Print (do not write) opt-in hook, MCP, AGENTS.md, or SKILL.md configs
 wisemem-agent --store ./sim-log hook-config --target claude-code
 wisemem-agent --store ./sim-log hook-config --target codex
+wisemem-agent --store ./sim-log hook-config --target skill-md
 
-# 2. Read-only pre-edit context lookup (quiet empty output when no recorded attempts match)
-wisemem-agent --store ./sim-log pre-edit --file src/client/retry.py
+# 2. Read-only risk-only pre-edit / session-start checks (0 bytes when clean)
+wisemem-agent --store ./sim-log session-start --fail-open
+wisemem-agent --store ./sim-log pre-edit --file src/client/retry.py --fail-open
 
-# 3. Model-upgrade re-verification checklist against an explicit measured reference attempt
-wisemem-agent --store ./sim-log upgrade-plan --reference <measured-attempt-id> --output markdown
+# 3. Record test-measured outcomes with automatic (harness, model, effort) stamping
+wisemem-agent --store ./sim-log record <attempt-id> --format junit \
+  --results after.xml --baseline before.xml --kept --note "fixed retry timeout"
 
-# 4. Additive bidirectional sync with a wisemem-server remote
+# 4. Model-upgrade re-verification checklist (auto-detects active model if --reference is omitted)
+wisemem-agent --store ./sim-log upgrade-plan --output markdown
+
+# 5. Additive bidirectional sync with a wisemem-server remote
 WISEMEM_TOKEN="$WISEMEM_WRITE_TOKEN" wisemem-agent --store ./sim-log sync --remote https://wisemem.internal.example
 ```
 
@@ -399,11 +408,9 @@ Unknown keys are refused. Without `comparison`, the log's own rule for what regr
 
 [`adapters/skill/SKILL.md`](adapters/skill/SKILL.md) is an optional skill that gives an agent the `why` / `predict` / `measure` / `check` / `audit` workflow. For automated pre-edit lookup or MCP tool access, see [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md). None of these touch or replace your existing memory (Mem0, Honcho, Zep, Letta, `claude-mem`, `MEMORY.md`, etc.).
 
-## About earlier versions and the 0.1.0 benchmark
+## Release History & Withdrawn 0.1.0 Benchmark
 
-Version 0.1.0 of this package was a broader memory system with directives, a migration from other memory formats, session hooks, an MCP server and a carry between models. Version 0.2.0 removed all of that to focus strictly on the experiment log; version 0.3.0 added read-only querying (`why`), CI policy checking (`check` + `action.yml`), explicit-reference audits (`audit`), and the `wisemem` CLI alias; version 0.4.0 kept the core package strictly bounded to `--store` while adding separate, strictly opt-in companion packages (`wisemem_agent` and `wisemem_cloud`) for pre-edit hooks, confined MCP access, eval converters, model-upgrade re-verification plans, and a self-hosted team sync server + read-only Web UI; version 0.5.0 added optional run-level `metrics` (`cost_usd`, `tokens`, `latency_ms`), `before_counts`, the laconic `wisemem tldr` (`sim.tldr.v1`) view across CLI/MCP/server, and a 70-trial live benchmark (`benchmarks/run_live_bench.py`); version 0.6.0 completed the clean rename to `wisemem` (`Wise Memory — Self-Improvement Memory`), added Day-1 read-only `wisemem scan` (`sim.scan.v1`), `go-test`/`node-test` converters, and real open-source & production repo benchmarks across OpenClaw, FastAPI, Pydantic, HTTPX, Skysay, and Unigox (`benchmarks/run_real_oss_bench.py`, `docs/BENCHMARK.md`); version 0.7.0 adds harness-agnostic runtime & installed-agent auto-discovery (`wisemem-agent discover`, `wisemem-agent init` across Claude Code, Codex, Gemini CLI, Antigravity, and universal `AGENTS.md`), zero-noise compact risk-only `pre-edit` & automatic model-switch `session-start`, auto-model-stamping `wisemem-agent record`, and auto-detected `upgrade-plan` (no `--reference` needed). None of the removed 0.1.0 memory-replacement or migration features were brought back. See [CHANGELOG.md](CHANGELOG.md).
-
-The 0.1.0 README carried an older benchmark table comparing removed memory-render arms (`full`, `paper`, carry, quarantine). That 0.1.0 benchmark says nothing about 0.2.0–0.7.0, so those numbers and scripts remain withdrawn (visible only at the 0.1.0 commit in git history). The 0.1.0 claim about replacing a multi-gigabyte memory database on a workstation also remains withdrawn. All current benchmark numbers in this README come exclusively from the open, reproducible suite in [`docs/BENCHMARK.md`](docs/BENCHMARK.md).
+Wise Memory `1.0.0` is the first stable release of the store-only experiment log (`wisemem`) paired with opt-in, zero-dependency companion tooling (`wisemem-agent`, `wisemem-mcp`, `wisemem-convert`, `wisemem-server`). Early pre-release `0.1.0` shipped a broader memory-replacement prototype and an older benchmark table (`full`, `paper`, carry, quarantine) plus a workstation database-replacement claim; those features and `0.1.0` numbers remain permanently withdrawn (visible only at the `0.1.0` commit in git history). All current benchmark numbers in this README come exclusively from the open, reproducible 86-trial + 10-repo suite in [`docs/BENCHMARK.md`](docs/BENCHMARK.md). See [`CHANGELOG.md`](CHANGELOG.md) for the complete changelog.
 
 ## Development
 

@@ -1,5 +1,5 @@
 ---
-name: self-improvement-memory
+name: wisemem
 description: Optional experiment log (Wise Memory — Self-Improvement Memory / wisemem) for changes judged by a test. Query earlier attempts by file or case before editing, write down what the change should fix before running tests, record what the test measured and whether you kept or dropped it, and run read-only checks, audits, tldr summaries or Day-1 git scans. Not an agent memory, and changes nothing about how you use yours.
 ---
 
@@ -15,7 +15,7 @@ This log is separate from your memory and works side by side with **Mem0**, **Ho
    wisemem-agent session-start --fail-open
    ```
 
-   This auto-detects your active harness & model (Claude Code, Codex, Gemini CLI, Antigravity, etc.) and prints **nothing** unless you switched models over older kept workarounds or an unresolved regression trap exists. Before editing a flagged file, run `wisemem-agent pre-edit --file <repository/path> --fail-open` (silent unless risk or model drift touches that file). Use `wisemem why --file ... --case ...` only when intentionally investigating history.
+   This auto-detects your active harness & model (Claude Code, Codex, Gemini CLI, Antigravity, OpenClaw, Hermes, Pi, OpenCode, Goose, Kimi Code, Grok CLI, Cursor, Windsurf, Continue, Aider, or generic model env vars) and prints **nothing** unless you switched models over older kept workarounds or an unresolved regression trap exists. Before editing a flagged file, run `wisemem-agent pre-edit --file <repository/path> --fail-open` (silent unless risk or model drift touches that file). Use `wisemem why --file ... --case ...` only when intentionally investigating history.
 
 2. **Before running the test with the change, write down what you expect it to fix:**
 

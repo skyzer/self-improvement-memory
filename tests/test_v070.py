@@ -504,7 +504,7 @@ class V070AutoModelSwitchAndInitTest(unittest.TestCase):
 
         # `hook-config --target all` produces every target cleanly
         all_cfg = build_hook_config(target="all", store="sim-log")
-        self.assertEqual(set(all_cfg.keys()), {"claude-code", "codex", "codex-hooks", "gemini", "agents-md"})
+        self.assertEqual(set(all_cfg.keys()), {"claude-code", "codex", "codex-hooks", "gemini", "agents-md", "skill-md"})
 
 
 if __name__ == "__main__":
